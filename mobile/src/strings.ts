@@ -1,5 +1,5 @@
 /**
- * User-facing copy. Strings are verbatim from DESIGN_SPEC.md and are
+ * User-facing copy. Strings are verbatim from specs/DESIGN_SPEC.md and are
  * load-bearing: do not rewrite, shorten or add exclamation marks.
  * English only for now; the other launch languages are written natively
  * later (LNG-6), not translated from these.
@@ -771,7 +771,7 @@ export const strings = {
     notNow: 'Not now',
     and: (a: string, b: string) => `${a} and ${b}`,
   },
-  // Settings (P-54 to P-58). Lines marked "not in the specs" are listed in DECISIONS.md.
+  // Settings (P-54 to P-58). Lines marked "not in the specs" are listed in specs/DECISIONS.md.
   set: {
     languages: {
       iSpeak: 'I speak to you in',

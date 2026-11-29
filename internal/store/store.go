@@ -1,5 +1,5 @@
 // Package store is the prototype's database: one SQLite file holding the
-// one demo user (TECH_SPEC §13, cut down per SCAFFOLD_PROTOTYPE.md).
+// one demo user (TECH_SPEC §13, cut down per specs/SCAFFOLD_PROTOTYPE.md).
 //
 // Call content lives here and nowhere else. Never pass a value read from
 // this package to a logger (invariant I6).

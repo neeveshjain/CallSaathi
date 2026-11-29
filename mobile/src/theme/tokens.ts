@@ -1,5 +1,5 @@
 /**
- * Design tokens, copied exactly from DESIGN_SPEC.md "Foundations".
+ * Design tokens, copied exactly from specs/DESIGN_SPEC.md "Foundations".
  * Do not round or substitute any value: the warm paper tones are deliberate.
  */
 

@@ -49,7 +49,7 @@ export type YouStackParams = {
   Plan: undefined;
   Export: undefined;
   DeleteAccount: undefined;
-  /** A destination whose screen lands in a later part of BUILD_PLAN.md. */
+  /** A destination whose screen lands in a later part of specs/BUILD_PLAN.md. */
   Later: {destination: YouDestination};
 };
 

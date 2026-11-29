@@ -896,7 +896,7 @@ export function createMockClient(
       resumeAt: scenario === 'onboardingResume' ? 'forwarding' : null,
       // One SIM, so setup does not ask "Which number should I protect?".
       // An app cannot read a phone's SIMs without native Android code, so
-      // that screen has nothing real to show yet (DECISIONS.md D-91).
+      // that screen has nothing real to show yet (specs/DECISIONS.md D-91).
       sims: [{slot: 1, operator: 'Jio', last4: '4471'}],
     }),
   };

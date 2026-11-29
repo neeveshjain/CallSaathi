@@ -30,7 +30,7 @@ export const seniorScenarios: SeniorScenario[] = [
 // Prompt wording follows DESIGN_SPEC P-46 and P-50 to P-52, with the
 // guardian's name in place of "he" and "him". The consent and 90-day
 // reminder also say that a guardian can listen to a stopped scam call
-// (DECISIONS.md D-07), so what the senior agrees to is what happens.
+// (specs/DECISIONS.md D-07), so what the senior agrees to is what happens.
 const prompts: Partial<Record<SeniorScenario, SeniorPrompt>> = {
   seniorConsent: {
     kind: 'consent',

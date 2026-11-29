@@ -2,17 +2,19 @@
 
 A voice agent that answers your phone when you can't. It asks the caller what they want in their language, then puts the call through, takes a message, declines it, offers a callback, or ends it as a scam.
 
-This repository is a single-user prototype. Start with these documents:
+## Specs
+
+Everything that defines the product lives in [`specs/`](./specs/):
 
 | Document | What it covers |
 | --- | --- |
-| [PRODUCT_SPEC.md](./PRODUCT_SPEC.md) | What the product does and why |
-| [UX_SPEC.md](./UX_SPEC.md) | The 229 user stories |
-| [DESIGN_SPEC.md](./DESIGN_SPEC.md) | Tokens, components and the 60 screens; renders are in `designs/` |
-| [TECH_SPEC.md](./TECH_SPEC.md), [ADR.md](./ADR.md) | Architecture and the decisions behind it |
-| [SCAFFOLD_PROTOTYPE.md](./SCAFFOLD_PROTOTYPE.md) | The cut-down stack for the prototype |
-| [BUILD_PLAN.md](./BUILD_PLAN.md) | The parts, their order and their status |
-| [DECISIONS.md](./DECISIONS.md) | Decisions taken during the build, and why |
+| [PRODUCT_SPEC.md](./specs/PRODUCT_SPEC.md) | What the product does and why |
+| [UX_SPEC.md](./specs/UX_SPEC.md) | The user stories |
+| [DESIGN_SPEC.md](./specs/DESIGN_SPEC.md) | Tokens, components and the 60 screens; renders are in `designs/` |
+| [TECH_SPEC.md](./specs/TECH_SPEC.md), [ADR.md](./specs/ADR.md) | Architecture and the decisions behind it |
+| [SCAFFOLD.md](./specs/SCAFFOLD.md), [SCAFFOLD_PROTOTYPE.md](./specs/SCAFFOLD_PROTOTYPE.md) | The production skeleton, and the cut-down stack for the prototype |
+| [BUILD_PLAN.md](./specs/BUILD_PLAN.md) | The parts, their order and their status |
+| [DECISIONS.md](./specs/DECISIONS.md) | Decisions taken during the build, and why |
 
 ## What is built
 
@@ -59,7 +61,7 @@ Setup's call-forwarding screens are real when the app is on live data: long-pres
 
 Two things are off until you switch them on in `.env`, because each needs a change in the Exotel dashboard first:
 
-- `PUT_THROUGH=on` lets the agent hand a caller to your phone. The Exotel steps are in [BUILD_PLAN.md](./BUILD_PLAN.md), "What a live call needs from you".
+- `PUT_THROUGH=on` lets the agent hand a caller to your phone. The Exotel steps are in [BUILD_PLAN.md](./specs/BUILD_PLAN.md), "What a live call needs from you".
 - `STREAM_KEY_REQUIRED=on` makes the agent refuse any call stream that does not carry `?key=<STREAM_SECRET>`, so the Voicebot URL becomes `wss://<tunnel-host>/ws?key=<STREAM_SECRET>`.
 
 The app finds the Go server through `mobile/.env`, which holds this computer's Wi-Fi address. If the computer's address changes, or the phone is on a different network, update `EXPO_PUBLIC_API_URL` there and restart `make mobile-start`.

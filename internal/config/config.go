@@ -47,7 +47,7 @@ type Config struct {
 	// is given, so only Exotel can open a call stream.
 	StreamSecret string
 	// PutThrough lets the agent hand a call to the user's handset. It
-	// needs two more steps in the Exotel flow (see BUILD_PLAN.md), so it
+	// needs two more steps in the Exotel flow (see specs/BUILD_PLAN.md), so it
 	// is off until PUT_THROUGH=on.
 	PutThrough bool
 	// The AI vendors (ADR-010). Without a key that part is switched off.

@@ -24,7 +24,7 @@ import {
   ForwardingStep,
   idleForwarding,
 } from '../src/screens/onboarding/ForwardingStep';
-import {TestCallStep} from '../src/screens/onboarding/FinishSteps';
+import {NameStep, TestCallStep} from '../src/screens/onboarding/FinishSteps';
 import {VerifyStep} from '../src/screens/onboarding/VerifyStep';
 import {palettes} from '../src/theme/tokens';
 import {renderScreen} from '../test-utils/render';
@@ -521,5 +521,48 @@ describe('the number field', () => {
     expect(localDigits('98765-43210')).toBe('9876543210');
     expect(localDigits('919876')).toBe('919876');
     expect(localDigits('98765432109999')).toBe('9876543210');
+  });
+});
+
+describe('NameStep (P-12): "Did I say your name right?"', () => {
+  const player = (
+    jest.requireMock('expo-audio') as {
+      __mockPlayer: {replace: jest.Mock; play: jest.Mock};
+    }
+  ).__mockPlayer;
+
+  it('says the name on arriving, and says the new spelling after "Spell it for me"', async () => {
+    const c = client();
+    const setName = jest.fn(async () => {});
+    c.onboarding = {
+      ...c.onboarding,
+      setName,
+      namePreview: (text?: string) => `spoken:${text}`,
+    };
+    player.replace.mockClear();
+    player.play.mockClear();
+    const onNext = jest.fn();
+    await renderScreen(<NameStep onBack={jest.fn()} onNext={onNext} />, c);
+    await fireEvent.changeText(screen.getByTestId('name-input'), 'Neevesh');
+    await fireEvent.press(screen.getByTestId('name-next'));
+
+    expect(await screen.findByText('Did I say your name right?')).toBeTruthy();
+    expect(setName).toHaveBeenCalledWith('Neevesh');
+    // It has said the name without being asked to.
+    expect(player.replace).toHaveBeenLastCalledWith('spoken:Neevesh');
+    expect(player.play).toHaveBeenCalledTimes(1);
+
+    await fireEvent.press(screen.getByTestId('name-spell'));
+    const input = screen.getByTestId('name-spell-input');
+    await fireEvent.changeText(input, 'Nee-vaysh');
+    await fireEvent(input, 'submitEditing');
+    // The name is kept as typed; only how it is said changes, and it is
+    // the new wording that is played.
+    expect(setName).toHaveBeenLastCalledWith('Neevesh', 'Nee-vaysh');
+    expect(player.replace).toHaveBeenLastCalledWith('spoken:Nee-vaysh');
+    expect(player.play).toHaveBeenCalledTimes(2);
+
+    await fireEvent.press(screen.getByTestId('name-right'));
+    expect(onNext).toHaveBeenCalledWith('Neevesh');
   });
 });

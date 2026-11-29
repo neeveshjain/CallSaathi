@@ -616,9 +616,17 @@ export interface OnboardingApi {
   placeTestCall(
     operator: Operator,
   ): Promise<'success' | 'no_forward' | 'timeout'>;
-  setName(name: string): Promise<void>;
-  /** Audio of the agent saying the user's name (SET-11). */
-  namePreview(): AudioRef;
+  /**
+   * Saves the name callers hear. `soundsLike` is the name typed the way
+   * it sounds, when the agent said the spelling wrongly.
+   */
+  setName(name: string, soundsLike?: string): Promise<void>;
+  /**
+   * Audio of the agent saying the user's name (SET-11): pass the name, or
+   * how it sounds. With no text it is a short sample of a voice, and
+   * `voiceId` picks which voice.
+   */
+  namePreview(text?: string, voiceId?: string): AudioRef;
   /** The greeting callers will hear, and its audio (US-ONB-10). */
   greeting(name: string): {text: string; audio: AudioRef; durationSec: number};
   complete(): Promise<void>;

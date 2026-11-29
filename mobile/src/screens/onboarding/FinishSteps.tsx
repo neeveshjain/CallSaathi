@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {Pressable, StyleSheet, TextInput, View} from 'react-native';
 import {useApi} from '../../api/ApiProvider';
 import {Operator, VoiceSession, VoiceState} from '../../api/types';
@@ -335,7 +335,26 @@ export function NameStep({onBack, onNext}: NameProps) {
   const [asked, setAsked] = useState(false);
   const [spelling, setSpelling] = useState(false);
   const [sounds, setSounds] = useState('');
-  const preview = usePlayback('name-preview', api.onboarding.namePreview());
+  // What is said aloud: the name, or how the user typed that it sounds.
+  // Each wording is its own recording, so a change is heard, not the old one.
+  const said = sounds.trim() || name.trim();
+  const preview = usePlayback(
+    `name-preview-${said}`,
+    api.onboarding.namePreview(said),
+  );
+  // Say it once on arriving, and again after a new spelling: the screen
+  // asks "Did I say your name right?", so it has to have said it.
+  const [sayToken, setSayToken] = useState(0);
+  const toggle = preview.toggle;
+  const toggleRef = useRef(toggle);
+  useEffect(() => {
+    toggleRef.current = toggle;
+  });
+  useEffect(() => {
+    if (sayToken > 0) {
+      toggleRef.current();
+    }
+  }, [sayToken]);
   const field = {
     color: colors.ink,
     fontFamily: fontFamily('latin', '400'),
@@ -358,7 +377,9 @@ export function NameStep({onBack, onNext}: NameProps) {
             disabled={!name.trim()}
             onPress={() => {
               api.onboarding.setName(name.trim()).catch(() => {});
+              setSounds('');
               setAsked(true);
+              setSayToken(n => n + 1);
             }}
           />
         }>
@@ -442,11 +463,10 @@ export function NameStep({onBack, onNext}: NameProps) {
           value={sounds}
           onChangeText={setSounds}
           onSubmitEditing={() => {
-            api.onboarding
-              .setName(sounds.trim() || name.trim())
-              .catch(() => {});
+            // The name stays as typed; only how it is said changes.
+            api.onboarding.setName(name.trim(), sounds.trim()).catch(() => {});
             setSpelling(false);
-            preview.toggle();
+            setSayToken(n => n + 1);
           }}
           autoFocus
           returnKeyType="done"

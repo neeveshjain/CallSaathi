@@ -159,10 +159,18 @@ func (a *API) speak(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_text")
 		return
 	}
-	a.say(w, r, text)
+	// A voice may be asked for by name, to hear one before choosing it.
+	voice := r.URL.Query().Get("voice")
+	if voice != "woman" && voice != "man" {
+		voice = ""
+	}
+	a.sayAs(w, r, text, voice)
 }
 
-func (a *API) say(w http.ResponseWriter, r *http.Request, text string) {
+func (a *API) say(w http.ResponseWriter, r *http.Request, text string) { a.sayAs(w, r, text, "") }
+
+// sayAs speaks in the given voice, or the user's chosen one when empty.
+func (a *API) sayAs(w http.ResponseWriter, r *http.Request, text, voice string) {
 	if a.Speaker == nil {
 		unavailable(w)
 		return
@@ -172,7 +180,10 @@ func (a *API) say(w http.ResponseWriter, r *http.Request, text string) {
 		a.fail(w, r, err)
 		return
 	}
-	audio, contentType, err := a.Speaker.Speak(r.Context(), text, voiceOf(user))
+	if voice == "" {
+		voice = voiceOf(user)
+	}
+	audio, contentType, err := a.Speaker.Speak(r.Context(), text, voice)
 	if err != nil {
 		a.vendorFailed(w, r)
 		return

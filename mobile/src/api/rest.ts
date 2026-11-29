@@ -236,7 +236,25 @@ export function createRestClient({
     },
     setLanguage: code =>
       request<void>('PATCH', '/v1/settings', {language: code}),
-    setName: name => request<void>('PATCH', '/v1/settings', {userName: name}),
+    setName: (name, soundsLike) =>
+      request<void>('PATCH', '/v1/settings', {
+        userName: name,
+        spokenName: soundsLike ?? '',
+      }),
+    // The agent really saying the name, as callers will hear it; or, with
+    // no name, a short sample of one voice.
+    namePreview(text, voiceId) {
+      const said = text?.trim()
+        ? `Hello, I’m ${text.trim()}’s AI assistant.`
+        : 'Hello, I’m your AI assistant.';
+      const voice = voiceId
+        ? `&voice=${voiceId.includes('vikram') ? 'man' : 'woman'}`
+        : '';
+      return {
+        uri: `${root}/v1/voice/speak?text=${id(said)}${voice}`,
+        headers: auth,
+      };
+    },
     async complete() {
       await request<void>('PUT', '/v1/setup', {done: true});
     },

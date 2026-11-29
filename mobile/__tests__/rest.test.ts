@@ -273,7 +273,7 @@ describe('REST client', () => {
     await api.onboarding.setLanguage('hi');
     await api.onboarding.complete();
     expect(calls.slice(1).map(c => c.body)).toEqual([
-      '{"userName":"Neevesh"}',
+      '{"userName":"Neevesh","spokenName":""}',
       '{"language":"hi"}',
       '{"done":true}',
     ]);
@@ -302,6 +302,20 @@ describe('REST client', () => {
     expect(unnamed.audio).toMatchObject({
       headers: {Authorization: 'Bearer app-secret'},
     });
+  });
+
+  it('the name preview is the agent really saying the name, and a voice can be sampled', async () => {
+    const {api, calls} = client({[`PATCH ${base}/v1/settings`]: {status: 204}});
+    expect(api.onboarding.namePreview('Nee-vaysh')).toEqual({
+      uri: `${base}/v1/voice/speak?text=${encodeURIComponent('Hello, I’m Nee-vaysh’s AI assistant.')}`,
+      headers: {Authorization: 'Bearer app-secret'},
+    });
+    const sample = api.onboarding.namePreview(undefined, 'hi-vikram');
+    expect(sample).toMatchObject({uri: expect.stringMatching(/&voice=man$/)});
+    await api.onboarding.setName('Neevesh', 'Nee-vaysh');
+    expect(calls[0].body).toBe(
+      '{"userName":"Neevesh","spokenName":"Nee-vaysh"}',
+    );
   });
 
   it('says a call is being put through, and passes the answer on', async () => {

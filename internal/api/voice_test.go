@@ -414,3 +414,31 @@ func TestAFollowUpWithNoTimeIsSetForThisEveningOrTomorrowMorning(t *testing.T) {
 		t.Errorf("a past time was kept: %v", got)
 	}
 }
+
+func TestANameCanBeSpeltTheWayItSounds(t *testing.T) {
+	h, f := withAI(t)
+	h.must(http.StatusOK, http.MethodPatch, "/v1/settings", map[string]any{"userName": "Neevesh", "spokenName": "Nee-vaysh"})
+	if got := h.get("/v1/settings"); got["userName"] != "Neevesh" || got["spokenName"] != "Nee-vaysh" {
+		t.Fatalf("settings = %v", got)
+	}
+	// The agent says it the way it sounds; the app still shows the spelling.
+	_, start := h.do("agent", http.MethodPost, "/internal/calls", map[string]any{"from": "+919000000040"})
+	if name := start["user"].(map[string]any)["name"]; name != "Nee-vaysh" {
+		t.Errorf("the agent says %v", name)
+	}
+	// A new name drops the old way of saying it.
+	h.must(http.StatusOK, http.MethodPatch, "/v1/settings", map[string]any{"userName": "Arjun"})
+	if _, kept := h.get("/v1/settings")["spokenName"]; kept {
+		t.Errorf("the old pronunciation was kept for a new name")
+	}
+	_, start = h.do("agent", http.MethodPost, "/internal/calls", map[string]any{"from": "+919000000041"})
+	if name := start["user"].(map[string]any)["name"]; name != "Arjun" {
+		t.Errorf("the agent says %v", name)
+	}
+	// A voice can be heard before it is chosen.
+	h.do("app", http.MethodGet, "/v1/voice/speak?text=Hello&voice=man", nil)
+	h.do("app", http.MethodGet, "/v1/voice/speak?text=Hello&voice=robot", nil)
+	if len(f.spoken) != 2 || f.spoken[0] != "man: Hello" || f.spoken[1] != "woman: Hello" {
+		t.Errorf("spoken = %v", f.spoken)
+	}
+}

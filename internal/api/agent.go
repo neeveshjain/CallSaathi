@@ -190,8 +190,9 @@ func (a *API) startCall(w http.ResponseWriter, r *http.Request) {
 		"call_id":  callID,
 		"bounced":  bounced,
 		// False when the user keeps no audio: the agent then records nothing.
-		"record":   audioDays > 0,
-		"user":     map[string]string{"name": user.Name, "language": user.Language},
+		"record": audioDays > 0,
+		// The agent speaks the name, so it gets the form that sounds right.
+		"user":     map[string]string{"name": spokenName(user), "language": user.Language},
 		"caller":   callerJSON,
 		"decision": toDecisionJSON(d),
 	})

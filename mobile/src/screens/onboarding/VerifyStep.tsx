@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {Pressable, StyleSheet, TextInput, View} from 'react-native';
 import {useApi} from '../../api/ApiProvider';
+import {SendCodeProblem} from '../../api/types';
 import {Button} from '../../components/Button';
 import {KEYBOARD_DONE_ID} from '../../components/KeyboardDone';
 import {Icon} from '../../components/Icon';
@@ -50,6 +51,8 @@ export function VerifyStep({onBack, onVerified}: Props) {
   const [code, setCode] = useState('');
   const [state, setState] = useState<CodeState>('entering');
   const [cooldown, setCooldown] = useState(0);
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState<SendCodeProblem | null>(null);
   const input = useRef<React.ElementRef<typeof TextInput>>(null);
 
   useEffect(() => {
@@ -68,12 +71,32 @@ export function VerifyStep({onBack, onVerified}: Props) {
   };
 
   const send = () => {
-    api.onboarding.sendCode(number).catch(() => {});
-    setSent(true);
-    setCode('');
-    setState('entering');
-    setCooldown(RESEND_SECONDS);
+    setSending(true);
+    setProblem(null);
+    api.onboarding
+      .sendCode(number)
+      .catch((): SendCodeProblem => 'failed')
+      .then(failed => {
+        setSending(false);
+        if (failed) {
+          // Nothing was sent: say why, and stay where the user can fix it.
+          setProblem(failed);
+          return;
+        }
+        setSent(true);
+        setCode('');
+        setState('entering');
+        setCooldown(RESEND_SECONDS);
+      });
   };
+  const notSent = problem ? (
+    <View style={[styles.row, styles.gapLg]} accessibilityLiveRegion="polite">
+      <Icon name="alert" size={16} color="attention" />
+      <Text testID="send-problem" variant="body" style={styles.problemText}>
+        {strings.onb.number.problem[problem]}
+      </Text>
+    </View>
+  ) : null;
 
   const onCode = (text: string) => {
     const next = text.replace(/\D/g, '').slice(0, CODE_LENGTH);
@@ -111,7 +134,7 @@ export function VerifyStep({onBack, onVerified}: Props) {
           <Button
             testID="send-code"
             label={s.send}
-            disabled={digits.length !== 10}
+            disabled={digits.length !== 10 || sending}
             onPress={send}
           />
         }>
@@ -144,6 +167,7 @@ export function VerifyStep({onBack, onVerified}: Props) {
             ]}
           />
         </View>
+        {notSent}
       </StepLayout>
     );
   }
@@ -216,6 +240,7 @@ export function VerifyStep({onBack, onVerified}: Props) {
         caretHidden
         style={styles.hidden}
       />
+      {notSent}
       {state === 'wrong' ? (
         <Text
           variant="body"
@@ -276,5 +301,6 @@ const styles = StyleSheet.create({
   },
   hidden: {position: 'absolute', opacity: 0, height: 1, width: 1},
   expiredText: {marginLeft: 8},
+  problemText: {flex: 1, marginLeft: 8},
   resend: {marginTop: 4, alignItems: 'flex-start', marginLeft: -12},
 });

@@ -44,10 +44,14 @@ type API struct {
 	Speaker     ai.Speaker
 	Interpreter ai.Interpreter
 	Guard       ai.Guard
+	// Verifier texts the code that proves the user's number. Nil means no
+	// SMS service is set up: the app then accepts a simulated code.
+	Verifier Verifier
 
 	voice  voiceState
 	guard  guardState
 	speech speechCache
+	otp    otpState
 }
 
 // Mount adds every route to the mux.
@@ -80,6 +84,8 @@ func (a *API) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/setup", app(a.setup))
 	mux.HandleFunc("PUT /v1/setup", app(a.putSetup))
 	mux.HandleFunc("PUT /v1/account/number", app(a.putNumber))
+	mux.HandleFunc("POST /v1/verify/send", app(a.sendCode))
+	mux.HandleFunc("POST /v1/verify/check", app(a.checkCode))
 	mux.HandleFunc("GET /v1/export", app(a.export))
 	mux.HandleFunc("DELETE /v1/recordings", app(a.deleteRecordings))
 	mux.HandleFunc("DELETE /v1/account", app(a.deleteAccount))

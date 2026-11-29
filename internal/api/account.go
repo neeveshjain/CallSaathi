@@ -570,9 +570,14 @@ func (a *API) setup(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]any{"done": user.SetupDone, "hasNumber": user.MSISDN != ""})
 }
 
-// putNumber records the user's own mobile number. It comes from the app,
-// where the user types it in setup; it is never read from configuration.
+// putNumber records the user's own mobile number as typed in setup,
+// without a check. It is refused once an SMS service is set up: the number
+// is then kept only when the code sent to it is typed back (otp.go).
 func (a *API) putNumber(w http.ResponseWriter, r *http.Request) {
+	if a.Verifier != nil {
+		httpx.Error(w, http.StatusForbidden, "verify_required")
+		return
+	}
 	var body struct {
 		Number string `json:"number"`
 	}

@@ -91,6 +91,36 @@ describe('PromiseStep (P-01)', () => {
   });
 });
 
+describe('VerifyStep when the code cannot be sent', () => {
+  it('says why and stays on the number, then moves on once a code is sent', async () => {
+    const c = client();
+    const sendCode = jest
+      .fn<ReturnType<typeof c.onboarding.sendCode>, [string]>()
+      .mockResolvedValueOnce('refused')
+      .mockResolvedValueOnce(undefined);
+    c.onboarding = {...c.onboarding, sendCode};
+    await renderScreen(
+      <VerifyStep onBack={jest.fn()} onVerified={jest.fn()} />,
+      c,
+    );
+    await fireEvent.changeText(
+      screen.getByTestId('number-input'),
+      '9876543210',
+    );
+    await fireEvent.press(screen.getByTestId('send-code'));
+    expect(await screen.findByTestId('send-problem')).toBeTruthy();
+    expect(
+      screen.getByText(/couldn’t send a code to this number/),
+    ).toBeTruthy();
+    expect(screen.queryByTestId('step-code')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('send-code'));
+    expect(await screen.findByTestId('step-code')).toBeTruthy();
+    expect(screen.queryByTestId('send-problem')).toBeNull();
+    expect(sendCode).toHaveBeenCalledWith('+919876543210');
+  });
+});
+
 describe('VerifyStep (P-02)', () => {
   const show = async (c = client()) => {
     const onVerified = jest.fn();

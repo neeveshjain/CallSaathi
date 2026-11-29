@@ -279,16 +279,39 @@ describe('REST client', () => {
     ]);
   });
 
-  it('sends the number typed in setup to the server once the code is accepted', async () => {
+  it('with no SMS service on the server, the code is simulated and the typed number is sent once accepted', async () => {
     const {api, calls} = client({
+      [`POST ${base}/v1/verify/send`]: {status: 503},
       [`PUT ${base}/v1/account/number`]: {status: 204},
     });
-    await api.onboarding.sendCode('+919876543210');
-    expect(calls).toHaveLength(0);
+    expect(await api.onboarding.sendCode('+919876543210')).toBeUndefined();
     expect(await api.onboarding.verifyCode('000000')).toBe('wrong');
-    expect(calls).toHaveLength(0);
+    expect(calls).toHaveLength(1);
     expect(await api.onboarding.verifyCode('123456')).toBe('ok');
-    expect(calls[0].body).toBe('{"number":"+919876543210"}');
+    expect(calls[1].body).toBe('{"number":"+919876543210"}');
+  });
+
+  it('with an SMS service, the server sends the code and checks it', async () => {
+    const {api, calls} = client({
+      [`POST ${base}/v1/verify/send`]: {status: 204},
+      [`POST ${base}/v1/verify/check`]: {json: {result: 'ok'}},
+    });
+    expect(await api.onboarding.sendCode('+919876543210')).toBeUndefined();
+    expect(await api.onboarding.verifyCode('246810')).toBe('ok');
+    expect(calls.map(c => [c.url.slice(base.length), c.body])).toEqual([
+      ['/v1/verify/send', '{"number":"+919876543210"}'],
+      ['/v1/verify/check', '{"code":"246810"}'],
+    ]);
+  });
+
+  it.each([
+    [422, 'refused'],
+    [400, 'refused'],
+    [429, 'tooMany'],
+    [502, 'failed'],
+  ])('says why when the code is not sent (%i)', async (status, problem) => {
+    const {api} = client({[`POST ${base}/v1/verify/send`]: {status}});
+    expect(await api.onboarding.sendCode('+919876543210')).toBe(problem);
   });
 
   it('the greeting uses the name from the app, and names nobody without one', async () => {

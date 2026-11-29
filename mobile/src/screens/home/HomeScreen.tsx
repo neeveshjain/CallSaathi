@@ -9,7 +9,6 @@ import {
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useApi} from '../../api/ApiProvider';
-import {useAudioToggle} from '../../components/AudioProvider';
 import {HomeData} from '../../api/types';
 import {Button} from '../../components/Button';
 import {DigestCard} from '../../components/DigestCard';
@@ -101,16 +100,6 @@ export function HomeScreen({
   const api = useApi();
   const {state, reload, refresh, play, answerReminder} = useHome(refreshToken);
   const notify = useUndoBar();
-  const toggleAudio = useAudioToggle();
-  // Where the digest can be spoken it is; either way it is marked as heard.
-  const playDigest = (id: string) => {
-    const digests = state.phase === 'ready' ? state.data.digests : [];
-    const audio = digests.find(d => d.id === id)?.audio;
-    if (audio !== undefined) {
-      toggleAudio(`digest-${id}`, audio);
-    }
-    play(id);
-  };
   const [quietOpen, setQuietOpen] = useState(false);
   const [endOpen, setEndOpen] = useState(false);
   const [earlierOpen, setEarlierOpen] = useState(false);
@@ -203,7 +192,7 @@ export function HomeScreen({
       <Text variant="label" color="inkMuted" tabular style={styles.time}>
         {formatTime(latest.at)}
       </Text>
-      <DigestCard digest={latest} onPlay={playDigest} chip={chip} />
+      <DigestCard digest={latest} onPlay={play} chip={chip} />
       {earlier.length > 0 ? (
         <View>
           <Pressable
@@ -228,7 +217,7 @@ export function HomeScreen({
                     style={styles.time}>
                     {formatTime(d.at)}
                   </Text>
-                  <DigestCard digest={d} onPlay={playDigest} />
+                  <DigestCard digest={d} onPlay={play} />
                 </View>
               ))
             : null}

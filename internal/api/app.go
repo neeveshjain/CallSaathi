@@ -417,6 +417,57 @@ type digestJSON struct {
 	Played      bool     `json:"played"`
 	// Audio is the path of the spoken digest, when speech is configured.
 	Audio string `json:"audio,omitempty"`
+	// Calls is the same digest one call at a time, newest first, so the
+	// app can show each call as its own entry with its time.
+	Calls []digestCallJSON `json:"calls"`
+}
+
+type digestCallJSON struct {
+	ID   string `json:"id"`
+	At   string `json:"at"`
+	Who  string `json:"who"`
+	Text string `json:"text"`
+	// Tone is "scam", "declined" or "" for an ordinary call.
+	Tone string `json:"tone,omitempty"`
+}
+
+// digestCalls says one thing about each call, from what is stored and
+// nothing else (SUM-10).
+func (a *API) digestCalls(ctx context.Context, calls []store.Call) []digestCallJSON {
+	out := make([]digestCallJSON, 0, len(calls))
+	for _, c := range calls {
+		entry := digestCallJSON{ID: c.ID, At: iso(c.StartedAt), Who: "Unknown caller"}
+		switch {
+		case c.ContactName != "":
+			entry.Who = c.ContactName
+		case c.CallerNumber != "":
+			entry.Who = mask(c.CallerNumber)
+		}
+		// An unsaved caller who gave their name is shown by it.
+		if c.ContactName == "" {
+			if d, err := a.Store.Call(ctx, c.ID); err == nil && d.Message != nil && d.Message.Caller != "" {
+				entry.Who = d.Message.Caller
+			}
+		}
+		switch {
+		case c.Outcome == policy.Scam:
+			entry.Tone, entry.Text = "scam", "A scam call was stopped."
+			if c.ScamClaimed != "" {
+				entry.Text = sentence("Claimed " + strings.ToLower(c.ScamClaimed[:1]) + c.ScamClaimed[1:] + ". I ended the call")
+			}
+		case c.Outcome == policy.Declined:
+			entry.Tone, entry.Text = "declined", "Declined."
+			if c.Gist != "" {
+				entry.Text = sentence(c.Gist) + " Declined."
+			}
+		case c.Gist != "":
+			entry.Text = sentence(c.Gist)
+		default:
+			entry.Text = "Left no message."
+		}
+		out = append(out, entry)
+	}
+	return out
 }
 
 type homeJSON struct {
@@ -522,9 +573,11 @@ func (a *API) home(w http.ResponseWriter, r *http.Request) {
 		out.Digests = append(out.Digests, digestJSON{
 			// The id changes when a new call arrives, so the app shows it as unplayed.
 			ID: "today-" + today[0].ID, At: iso(today[0].StartedAt), Lines: lines, DurationSec: 3 * len(lines),
+			Calls: a.digestCalls(ctx, today),
 		})
 		if a.Speaker != nil {
-			out.Digests[0].Audio = "/v1/digest/audio"
+			// The address changes with the digest, so an old one is never replayed.
+			out.Digests[0].Audio = "/v1/digest/audio?d=" + today[0].ID
 		}
 	}
 	suggested, err := a.Store.Reminders(ctx, "suggested")

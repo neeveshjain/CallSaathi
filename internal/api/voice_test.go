@@ -281,7 +281,7 @@ func TestTheDigestIsSpokenFromItsStoredLines(t *testing.T) {
 	h.must(http.StatusNotFound, http.MethodGet, "/v1/digest/audio", nil)
 	h.handle("+919876543210", nil, map[string]any{"category": "family_friends", "gist": "The match is at six"})
 	digest := h.get("/v1/home")["digests"].([]any)[0].(map[string]any)
-	if digest["audio"] != "/v1/digest/audio" {
+	if audio, _ := digest["audio"].(string); !strings.HasPrefix(audio, "/v1/digest/audio?d=") {
 		t.Fatalf("digest = %v", digest)
 	}
 	rec, _ := h.do("app", http.MethodGet, "/v1/digest/audio", nil)
@@ -440,5 +440,74 @@ func TestANameCanBeSpeltTheWayItSounds(t *testing.T) {
 	h.do("app", http.MethodGet, "/v1/voice/speak?text=Hello&voice=robot", nil)
 	if len(f.spoken) != 2 || f.spoken[0] != "man: Hello" || f.spoken[1] != "woman: Hello" {
 		t.Errorf("spoken = %v", f.spoken)
+	}
+}
+
+func TestSpeechIsServedTheWayAPhonePlayerAsksForIt(t *testing.T) {
+	h, f := withAI(t)
+	get := func(byteRange string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/v1/voice/speak?text=Hello+there", nil)
+		req.Header.Set("Authorization", "Bearer app-secret")
+		if byteRange != "" {
+			req.Header.Set("Range", byteRange)
+		}
+		rec := httptest.NewRecorder()
+		h.mux.ServeHTTP(rec, req)
+		return rec
+	}
+	// The whole clip comes with its length.
+	whole := get("")
+	if whole.Code != http.StatusOK || whole.Header().Get("Content-Length") != "3" || whole.Header().Get("Accept-Ranges") != "bytes" {
+		t.Errorf("whole = %d %v", whole.Code, whole.Header())
+	}
+	// A player first asks for the first two bytes, then the rest.
+	part := get("bytes=0-1")
+	if part.Code != http.StatusPartialContent || part.Body.String() != "MP" || part.Header().Get("Content-Range") != "bytes 0-1/3" {
+		t.Errorf("part = %d %q %v", part.Code, part.Body, part.Header())
+	}
+	// Three requests, and the words went to the speech service once.
+	if len(f.spoken) != 1 {
+		t.Errorf("spoken %d times, want 1", len(f.spoken))
+	}
+	// A failure is not remembered.
+	f.err = errors.New("down")
+	if rec, _ := h.do("app", http.MethodGet, "/v1/voice/speak?text=Something+new", nil); rec.Code != http.StatusBadGateway {
+		t.Errorf("failure = %d", rec.Code)
+	}
+	f.err = nil
+	if rec, _ := h.do("app", http.MethodGet, "/v1/voice/speak?text=Something+new", nil); rec.Code != http.StatusOK {
+		t.Errorf("after recovering = %d", rec.Code)
+	}
+}
+
+func TestTheDigestListsEachCallWithItsTime(t *testing.T) {
+	h, _ := withAI(t)
+	h.handle("+919876543210", nil, map[string]any{"category": "family_friends", "gist": "The match is at six"})
+	h.api.Now = func() time.Time { return now.Add(10 * time.Minute) }
+	h.handle("+919000000050", nil, map[string]any{"category": "work", "gist": "About the invoice", "message": "Call me", "caller_name": "Sunita"})
+	h.api.Now = func() time.Time { return now.Add(20 * time.Minute) }
+	h.handle("+919000000051", nil, map[string]any{"category": "sales", "gist": "A loan offer"})
+	h.api.Now = func() time.Time { return now.Add(30 * time.Minute) }
+	h.handle("+919000000052", nil, map[string]any{"category": "institution", "scam": "likely", "gist": "x", "claimed": "To be the police"})
+	h.api.Now = func() time.Time { return now.Add(40 * time.Minute) }
+	h.handle("", nil, map[string]any{})
+
+	calls := h.get("/v1/home")["digests"].([]any)[0].(map[string]any)["calls"].([]any)
+	if len(calls) != 5 {
+		t.Fatalf("calls = %d, want every call", len(calls))
+	}
+	want := []struct{ who, text, tone, at string }{
+		{"Unknown caller", "Left no message.", "", iso(now.Add(40 * time.Minute))},
+		{"+91 90••• 0052", "Claimed to be the police. I ended the call.", "scam", iso(now.Add(30 * time.Minute))},
+		{"+91 90••• 0051", "A loan offer. Declined.", "declined", iso(now.Add(20 * time.Minute))},
+		{"Sunita", "About the invoice.", "", iso(now.Add(10 * time.Minute))},
+		{"Rahul Mehta", "The match is at six.", "", iso(now)},
+	}
+	for i, w := range want {
+		c := calls[i].(map[string]any)
+		tone, _ := c["tone"].(string)
+		if c["who"] != w.who || c["text"] != w.text || tone != w.tone || c["at"] != w.at {
+			t.Errorf("call %d = %v, want %+v", i, c, w)
+		}
 	}
 }

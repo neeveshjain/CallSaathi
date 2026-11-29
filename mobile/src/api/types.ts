@@ -22,6 +22,20 @@ export type Digest = {
   badge?: 'quiet' | 'held' | 'on_demand';
   /** The digest spoken aloud, where speech is available. */
   audio?: AudioRef;
+  /**
+   * The same digest one call at a time, newest first. When present the
+   * card shows each call as its own entry with its time.
+   */
+  calls?: DigestCall[];
+};
+
+export type DigestCall = {
+  id: string;
+  at: string;
+  /** A saved name, the name the caller gave, or a masked number. */
+  who: string;
+  text: string;
+  tone?: 'scam' | 'declined';
 };
 
 export type HomeData = {

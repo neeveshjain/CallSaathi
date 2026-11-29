@@ -309,8 +309,11 @@ TOOLS = [
             "properties": {
                 **_CLAIM,
                 "gist": {"type": "string",
-                         "description": "One short line for the owner, in English. Only what the "
-                                        "caller actually said: never invent a name, time or number."},
+                         "description": "One short line the owner will read, in English, written to "
+                                        "them as 'you' and 'your': \"Your grandmother is in hospital; "
+                                        "please call back urgently.\" Do not start with 'Caller said' "
+                                        "and never write 'the owner'. Only what the caller actually "
+                                        "said: never invent a name, time or number."},
                 "caller_name": {"type": "string"},
                 "message": {"type": "string", "description": "The message they left, if any."},
                 "callback_number": {"type": "string",

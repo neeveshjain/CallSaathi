@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -183,14 +184,66 @@ func (a *API) sayAs(w http.ResponseWriter, r *http.Request, text, voice string) 
 	if voice == "" {
 		voice = voiceOf(user)
 	}
-	audio, contentType, err := a.Speaker.Speak(r.Context(), text, voice)
+	clip, err := a.speech.get(voice+"\x00"+text, func() ([]byte, string, error) {
+		return a.Speaker.Speak(r.Context(), text, voice)
+	})
 	if err != nil {
 		a.vendorFailed(w, r)
 		return
 	}
-	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Type", clip.contentType)
 	w.Header().Set("Cache-Control", "private, no-store")
-	_, _ = w.Write(audio)
+	// ServeContent answers byte-range requests and gives the length. An
+	// iPhone's player asks for the audio in ranges and will not play
+	// speech sent as one unmeasured stream.
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(clip.audio))
+}
+
+// speechCache keeps what was recently spoken. A phone fetches one clip
+// with several requests, and each must get the same bytes without the
+// words being sent to the speech service again.
+type speechCache struct {
+	mu    sync.Mutex
+	clips map[string]*speechClip
+	order []string
+}
+
+type speechClip struct {
+	once        sync.Once
+	audio       []byte
+	contentType string
+	err         error
+}
+
+const maxClips = 40
+
+func (c *speechCache) get(key string, make func() ([]byte, string, error)) (*speechClip, error) {
+	c.mu.Lock()
+	if c.clips == nil {
+		c.clips = map[string]*speechClip{}
+	}
+	clip := c.clips[key]
+	if clip == nil {
+		clip = &speechClip{}
+		c.clips[key] = clip
+		c.order = append(c.order, key)
+		if len(c.order) > maxClips {
+			delete(c.clips, c.order[0])
+			c.order = c.order[1:]
+		}
+	}
+	c.mu.Unlock()
+	clip.once.Do(func() { clip.audio, clip.contentType, clip.err = make() })
+	if clip.err != nil {
+		// A failure is not remembered: the next request tries again.
+		c.mu.Lock()
+		if c.clips[key] == clip {
+			delete(c.clips, key)
+		}
+		c.mu.Unlock()
+		return nil, clip.err
+	}
+	return clip, nil
 }
 
 // digestAudio speaks today's digest. It says only the stored lines (SUM-10).

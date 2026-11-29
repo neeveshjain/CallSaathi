@@ -1,8 +1,13 @@
-import {useAudioPlayer, useAudioPlayerStatus} from 'expo-audio';
+import {
+  setAudioModeAsync,
+  useAudioPlayer,
+  useAudioPlayerStatus,
+} from 'expo-audio';
 import React, {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
 } from 'react';
@@ -34,6 +39,13 @@ export function AudioProvider({children}: {children: React.ReactNode}) {
   const player = useAudioPlayer();
   const status = useAudioPlayerStatus(player);
   const [currentId, setCurrentId] = useState<string | null>(null);
+
+  // An iPhone with its ring switch on silent plays nothing unless the app
+  // says its sound is something the user asked to hear. It is: every
+  // sound here follows a tap on a play button.
+  useEffect(() => {
+    setAudioModeAsync({playsInSilentMode: true}).catch(() => {});
+  }, []);
 
   const toggle = useCallback(
     (id: string, audio: AudioRef) => {

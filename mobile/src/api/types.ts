@@ -54,6 +54,9 @@ export type HomeData = {
   quiet?: {until: string};
   /** First names of priority contacts, who ring in every mode. */
   priorityNames: string[];
+  /** Server settings that are not set, each of which switches a feature
+   *  off (for example OPENAI_API_KEY). Absent when all are set. */
+  keysNotSet?: string[];
   /** Guardian accounts only: the linked parent, pinned under the state line. */
   family?: FamilySummary;
 };

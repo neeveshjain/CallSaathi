@@ -263,6 +263,11 @@ func TestHomeHasNoDigestWhenNothingHappened(t *testing.T) {
 	if home["status"].(map[string]any)["kind"] != "answering" {
 		t.Errorf("unexpected status: %+v", home["status"])
 	}
+	// With no AI services attached, Home names the keys that are not set.
+	keys, _ := home["keysNotSet"].([]any)
+	if len(keys) != 2 || keys[0] != "OPENAI_API_KEY" || keys[1] != "DEEPGRAM_API_KEY" {
+		t.Errorf("keysNotSet = %v", home["keysNotSet"])
+	}
 }
 
 func TestAScamCallIsBlockedAndShownWithItsClaim(t *testing.T) {

@@ -44,11 +44,9 @@ captures/
 *.log
 tmp/
 
-<<<<<<< Updated upstream
 # Prototype backend
 data/
 bin/
-=======
+
 # POC call data: transcripts of real callers
 poc/forwarding/data/
->>>>>>> Stashed changes

@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -89,9 +90,23 @@ func run(log *slog.Logger) error {
 		}
 	}()
 
+	mount := []func(*http.ServeMux){app.Mount}
+	if cfg.WebDir != "" {
+		if _, err := os.Stat(filepath.Join(cfg.WebDir, "index.html")); err != nil {
+			return fmt.Errorf("WEB_DIR has no index.html: %s", cfg.WebDir)
+		}
+		// The page is told where its API is and which token to send. A
+		// browser build cannot hold these: it is made before they exist.
+		web := map[string]string{"apiUrl": "/", "apiToken": cfg.AppAPIToken, "agentNumber": cfg.AgentNumber}
+		// Every API route is more specific than "/", so this takes only
+		// what nothing else claims.
+		mount = append(mount, func(mux *http.ServeMux) { mux.Handle("GET /", httpx.Web(cfg.WebDir, web)) })
+		log.Info("serving the app for browsers", "dir", cfg.WebDir)
+	}
+
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           httpx.NewRouter(httpx.Deps{Log: log, Mount: []func(*http.ServeMux){app.Mount}}),
+		Handler:           httpx.NewRouter(httpx.Deps{Log: log, Mount: mount}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -128,13 +143,23 @@ func seed(ctx context.Context, log *slog.Logger, db *store.Store, cfg config.Con
 	// Neither the user's name nor their number is configured here. The
 	// app sends both: the number from the verify step, the name from "What
 	// should callers call you?". Until then the agent names nobody.
-	data.User.Name = ""
+	if !cfg.DemoData {
+		data.User.Name = ""
+	}
 	seeded, err := db.SeedIfEmpty(ctx, data, "", cfg.AgentNumber, time.Now())
 	if err != nil {
 		return err
 	}
-	if seeded {
-		log.Info("seeded the demo user")
+	if !seeded {
+		return nil
+	}
+	log.Info("seeded the demo user")
+	if cfg.DemoData {
+		// The demo keeps the seed file's invented name and adds calls.
+		if err := seedDemo(ctx, db, time.Now()); err != nil {
+			return err
+		}
+		log.Info("added demo calls")
 	}
 	return nil
 }

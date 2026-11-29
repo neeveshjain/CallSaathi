@@ -187,6 +187,26 @@ export function HomeScreen({
       />
     ) : null;
 
+  const keys = data.keysNotSet ?? [];
+  const keysNotice =
+    keys.length > 0 ? (
+      <View
+        testID="keys-not-set"
+        style={{
+          padding: metrics.cardPadding,
+          borderRadius: metrics.radiusCard,
+          marginBottom: metrics.cardGap,
+          backgroundColor: colors.attentionWash,
+        }}>
+        <Text variant="body" weight="500">
+          {strings.home.keysNotSet(keys.join(', '))}
+        </Text>
+        <Text variant="caption" color="inkMuted" style={styles.keysBody}>
+          {strings.home.keysNotSetBody}
+        </Text>
+      </View>
+    ) : null;
+
   const digestBlock = latest ? (
     <View>
       <Text variant="label" color="inkMuted" tabular style={styles.time}>
@@ -312,6 +332,7 @@ export function HomeScreen({
             <View style={[styles.top, {minHeight: height}]}>
               {repair}
               <View style={{height: metrics.cardGap}} />
+              {keysNotice}
               {familyCard}
               {digestBlock}
             </View>
@@ -320,6 +341,7 @@ export function HomeScreen({
         ) : (
           <>
             <View style={[styles.top, styles.flex]}>
+              {keysNotice}
               {familyCard}
               {digestBlock}
             </View>
@@ -360,6 +382,7 @@ const styles = StyleSheet.create({
   root: {flex: 1},
   flex: {flex: 1},
   scroll: {flexGrow: 1},
+  keysBody: {marginTop: 4},
   top: {paddingTop: 24},
   time: {marginBottom: 8},
   disclosure: {flexDirection: 'row', alignItems: 'center'},

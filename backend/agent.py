@@ -20,7 +20,6 @@ import asyncio
 import hmac
 import json
 import os
-import sys
 from http import HTTPStatus
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -35,9 +34,13 @@ from call_logic import CallSession, SaathiAPI
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 
+# Without a key the agent still starts, so the rest of the system comes up
+# with one command; it refuses calls and says why.
 API_KEY = os.environ.get("OPENAI_API_KEY", "")
-if not API_KEY:
-    sys.exit("OPENAI_API_KEY is missing. Add OPENAI_API_KEY=sk-... to the .env file in the repo root.")
+KEY_NOT_SET = (
+    "Key not set: OPENAI_API_KEY. The voice agent is running but cannot answer calls. "
+    "Add OPENAI_API_KEY=sk-... to the .env file in the repo root and start it again."
+)
 
 PORT = int(os.environ.get("AGENT_PORT", "7860"))
 MODEL = os.environ.get("OPENAI_MODEL", "gpt-realtime-2.1")
@@ -146,6 +149,9 @@ async def before_call(connection, request):
     query = parse_qs(url.query)
 
     if "websocket" in request.headers.get("Upgrade", "").lower():
+        if not API_KEY:
+            print("[ws] refused: OPENAI_API_KEY is not set")
+            return connection.respond(HTTPStatus.SERVICE_UNAVAILABLE, KEY_NOT_SET + "\n")
         if KEY_REQUIRED and not hmac.compare_digest(query.get("key", [""])[0], STREAM_SECRET):
             print("[ws] refused: missing or wrong key")
             return connection.respond(HTTPStatus.UNAUTHORIZED, "unauthorized\n")
@@ -170,7 +176,8 @@ async def before_call(connection, request):
     print(f"[http] plain request for {url.path}: not a call (Exotel must use wss://<tunnel-host>/ws)")
     return connection.respond(
         HTTPStatus.OK,
-        "CallSaathi agent is running. Calls connect here over wss://.\n",
+        "CallSaathi agent is running. Calls connect here over wss://.\n"
+        + ("" if API_KEY else KEY_NOT_SET + "\n"),
     )
 
 
@@ -179,6 +186,8 @@ async def main():
         handle_call, "0.0.0.0", PORT, max_size=None, process_request=before_call
     ):
         print(f"CallSaathi agent listening on port {PORT}")
+        if not API_KEY:
+            print(f"  {KEY_NOT_SET}")
         print(f"  tunnel:  cloudflared tunnel --url http://localhost:{PORT}")
         print(f"  key:     {'required (?key=...)' if KEY_REQUIRED else 'not required'}")
         print(f"  rules:   {API.base_url} ({'token set' if API.token else 'NO AGENT_API_TOKEN: calls will not be saved'})")

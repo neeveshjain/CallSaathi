@@ -198,3 +198,23 @@ describe('HomeScreen', () => {
     expect(answer).toHaveBeenCalledWith('sr1', false);
   });
 });
+
+describe('HomeScreen without the server’s keys', () => {
+  it('says which key is not set, and nothing when all are', async () => {
+    const client = createMockClient('healthy', 0);
+    const getHome = client.getHome.bind(client);
+    client.getHome = async () => ({
+      ...(await getHome()),
+      keysNotSet: ['OPENAI_API_KEY', 'DEEPGRAM_API_KEY'],
+    });
+    const first = await show('healthy', {client});
+    expect(
+      await screen.findByText('Key not set: OPENAI_API_KEY, DEEPGRAM_API_KEY'),
+    ).toBeTruthy();
+    first.unmount();
+    await show('healthy');
+    await waitFor(() =>
+      expect(screen.queryByTestId('keys-not-set')).toBeNull(),
+    );
+  });
+});

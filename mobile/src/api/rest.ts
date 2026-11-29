@@ -93,9 +93,34 @@ const fromBuild = {
   agentNumber: process.env.EXPO_PUBLIC_AGENT_NUMBER,
 };
 
+type PageSettings = {apiUrl?: string; apiToken?: string; agentNumber?: string};
+
+/**
+ * In a browser the Go server serves the app and hands the page the same
+ * three settings as `window.__CALLSAATHI__` (internal/httpx/web.go), so
+ * one build works with whatever token the server was started with.
+ * Settings from mobile/.env win when both are present.
+ */
+export function restSettings(
+  page: PageSettings | undefined = (
+    globalThis as {__CALLSAATHI__?: PageSettings}
+  ).__CALLSAATHI__,
+  build: typeof fromBuild = fromBuild,
+): {baseUrl?: string; token?: string; agentNumber?: string} {
+  return {
+    baseUrl: build.baseUrl || page?.apiUrl,
+    token: build.token || page?.apiToken,
+    agentNumber: build.agentNumber || page?.agentNumber,
+  };
+}
+
 /** Returns null when the app should run on mock data. */
 export function restConfigFromEnv(
-  env: {baseUrl?: string; token?: string; agentNumber?: string} = fromBuild,
+  env: {
+    baseUrl?: string;
+    token?: string;
+    agentNumber?: string;
+  } = restSettings(),
 ): {baseUrl: string; token: string; agentNumber?: string} | null {
   return env.baseUrl && env.token
     ? {baseUrl: env.baseUrl, token: env.token, agentNumber: env.agentNumber}

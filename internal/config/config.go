@@ -54,6 +54,12 @@ type Config struct {
 	OpenAITextModel string
 	OpenAISpeech    string
 	DeepgramKey     string
+	// WebDir is the browser build of the app (`expo export --platform
+	// web`). When set, the server serves it at /, next to the API.
+	WebDir string
+	// DemoData adds a few invented calls to a new database and skips
+	// setup, so the app opens on Home. For the Docker demo only.
+	DemoData bool
 }
 
 // LoadDotEnv sets variables from a KEY=VALUE file without overriding ones
@@ -118,6 +124,8 @@ func FromEnv() (Config, error) {
 		OpenAITextModel:  get("OPENAI_TEXT_MODEL", ""),
 		OpenAISpeech:     get("OPENAI_SPEECH_MODEL", ""),
 		DeepgramKey:      get("DEEPGRAM_API_KEY", ""),
+		WebDir:           get("WEB_DIR", ""),
+		DemoData:         get("DEMO_DATA", "") == "on",
 	}
 	// Numbers may be typed the way they are dialled (02048565367).
 	for _, n := range []struct {

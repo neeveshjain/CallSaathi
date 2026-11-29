@@ -66,6 +66,15 @@ describe('DigestCard on real data', () => {
     expect(onPlay).toHaveBeenCalledWith('d1');
   });
 
+  it('shows no play button when the server has no speech to play', async () => {
+    await renderScreen(
+      <DigestCard digest={{...digest, audio: undefined}} onPlay={jest.fn()} />,
+      createMockClient('healthy', 0),
+    );
+    expect(screen.getByText('2 calls.')).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
   it('without per-call entries it shows the lines, as the demo does', async () => {
     await renderScreen(
       <DigestCard

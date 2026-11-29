@@ -11,6 +11,7 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+import {Platform} from 'react-native';
 import {AudioRef} from '../api/types';
 
 type Playback = {
@@ -31,6 +32,29 @@ const AudioContext = createContext<Playback>({
   toggle: () => {},
 });
 
+type Guarded = {uri: string; headers: Record<string, string>};
+
+/**
+ * A browser's audio element cannot send the app's token with its request,
+ * so there a recording behind the token is fetched first and played from
+ * memory. A phone's player sends the headers itself.
+ */
+function needsFetching(audio: AudioRef): audio is Guarded {
+  return (
+    Platform.OS === 'web' &&
+    typeof audio === 'object' &&
+    audio.headers !== undefined
+  );
+}
+
+async function fetchAsObjectUrl(audio: Guarded): Promise<string> {
+  const res = await fetch(audio.uri, {headers: audio.headers});
+  if (!res.ok) {
+    throw new Error(`audio failed with ${res.status}`);
+  }
+  return URL.createObjectURL(await res.blob());
+}
+
 /**
  * One shared player for the whole app, so a list of calls does not hold a
  * native player per row and two recordings never play at once.
@@ -50,9 +74,19 @@ export function AudioProvider({children}: {children: React.ReactNode}) {
   const toggle = useCallback(
     (id: string, audio: AudioRef) => {
       if (id !== currentId) {
+        setCurrentId(id);
+        if (needsFetching(audio)) {
+          fetchAsObjectUrl(audio)
+            .then(url => {
+              player.replace(url);
+              player.play();
+            })
+            // Nothing to play: the button goes back to "play".
+            .catch(() => setCurrentId(null));
+          return;
+        }
         player.replace(audio);
         player.play();
-        setCurrentId(id);
       } else if (status.playing) {
         player.pause();
       } else {

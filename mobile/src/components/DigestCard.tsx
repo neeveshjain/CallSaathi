@@ -34,6 +34,9 @@ export function DigestCard({digest, onPlay, chip}: Props) {
   const chips = [badge, chip].filter((c): c is string => !!c);
   // Where the digest can be spoken, the button plays and pauses it.
   const playback = usePlayback(`digest-${digest.id}`, digest.audio);
+  // On real data a digest has spoken audio only when the server can make
+  // speech; without it there is nothing to play, so no player is shown.
+  const hasPlayer = digest.audio !== undefined || digest.calls === undefined;
   const calls = digest.calls ?? [];
   return (
     <View
@@ -93,33 +96,35 @@ export function DigestCard({digest, onPlay, chip}: Props) {
           <Chip label={label} />
         </View>
       ))}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${strings.home.play}, ${duration}`}
-        accessibilityState={{selected: digest.played}}
-        onPress={() => {
-          playback.toggle();
-          onPlay(digest.id);
-        }}
-        style={[
-          styles.player,
-          {
-            minHeight: metrics.touchTarget,
-            borderRadius: metrics.radiusControl,
-            backgroundColor: colors.surfaceSunken,
-            borderColor: colors.hairline,
-            borderWidth: scheme === 'dark' ? 1 : 0,
-          },
-        ]}>
-        <Icon
-          name={playback.playing ? 'pause' : 'play'}
-          color={digest.played && !playback.playing ? 'inkMuted' : 'accent'}
-        />
-        <View style={[styles.track, {backgroundColor: colors.hairline}]} />
-        <Text variant="caption" color="inkMuted" tabular>
-          {duration}
-        </Text>
-      </Pressable>
+      {hasPlayer ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${strings.home.play}, ${duration}`}
+          accessibilityState={{selected: digest.played}}
+          onPress={() => {
+            playback.toggle();
+            onPlay(digest.id);
+          }}
+          style={[
+            styles.player,
+            {
+              minHeight: metrics.touchTarget,
+              borderRadius: metrics.radiusControl,
+              backgroundColor: colors.surfaceSunken,
+              borderColor: colors.hairline,
+              borderWidth: scheme === 'dark' ? 1 : 0,
+            },
+          ]}>
+          <Icon
+            name={playback.playing ? 'pause' : 'play'}
+            color={digest.played && !playback.playing ? 'inkMuted' : 'accent'}
+          />
+          <View style={[styles.track, {backgroundColor: colors.hairline}]} />
+          <Text variant="caption" color="inkMuted" tabular>
+            {duration}
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

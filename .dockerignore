@@ -1,0 +1,21 @@
+# Secrets never go into an image.
+.env
+**/.env
+**/.env.*
+!**/.env.example
+
+.git
+.github
+.venv
+bin
+data
+designs
+poc
+*.md
+
+**/node_modules
+**/__pycache__
+backend/.venv
+mobile/.expo
+mobile/dist
+mobile/__tests__

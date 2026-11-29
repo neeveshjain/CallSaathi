@@ -22,6 +22,25 @@ This repository is a single-user prototype. Start with these documents:
 - **AI** (`internal/ai/`, Go): Deepgram recognises what you say to Saathi in the app; OpenAI turns it into proposed rules, checks each caller turn for scam signals beside the conversation, and speaks read-backs and the digest. The model only proposes; the server checks, reads back and applies on a yes. `go test -tags live -v ./internal/ai/` runs it against the real services.
 - **Wired together:** a call to 020 4856 5367 is answered by the agent and shows up in the app's Home, Calls and Rules. A correction made in the app changes how the next call from that number is handled.
 
+## Start it with one command (Docker)
+
+```sh
+docker compose up --build
+```
+
+Then open **http://localhost:3000**. That is the app, built for a browser and served by the Go server next to its API. Narrow the window to phone width for the intended layout.
+
+- **No `.env` file and no API keys are needed.** The secrets the server and agent share are made at random on the first start and kept in the Docker volume. Home opens with a few invented calls, and says "Key not set" for what needs a key.
+- **What works without keys:** Home, Calls and call detail, corrections, Rules, People, Blocked numbers, Do Not Disturb, Settings, export and account deletion.
+- **What needs a key:** speaking or typing an instruction to Saathi, spoken summaries and the scam check need `OPENAI_API_KEY`; the microphone needs `DEEPGRAM_API_KEY`. Answering real phone calls needs `OPENAI_API_KEY` and an Exotel number. To switch these on, copy `.env.example` to `.env`, fill in the keys and run the command again.
+- **Ports:** `3000` is the app and its API; `7860` is the voice agent. To use others: `PORT=8080 AGENT_PORT=8081 docker compose up --build`.
+- **Real phone calls:** `docker compose --profile calls up --build` also starts a Cloudflare tunnel and prints a public address; give it to Exotel as `wss://<host>/ws`. It is not started by default because it opens the agent to the internet.
+- **Start again from nothing:** `docker compose down -v` removes the volume with the database, recordings and generated secrets.
+
+The page is handed the app's API token so it can call the API, so anyone who can open port 3000 can use the app. That is right for a demo on one machine and wrong for a public address. Needs Docker Compose 2.24 or newer.
+
+The rest of this README is for working on the code without Docker, with the app on a phone.
+
 ## Running the whole thing
 
 Four terminals, from the repo root:

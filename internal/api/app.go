@@ -477,6 +477,9 @@ type homeJSON struct {
 	Quiet         map[string]string `json:"quiet,omitempty"`
 	Suggested     []reminderJSON    `json:"suggestedReminders,omitempty"`
 	PriorityNames []string          `json:"priorityNames"`
+	// KeysNotSet names the settings whose absence has switched a feature
+	// off, so the app can say so instead of failing quietly.
+	KeysNotSet []string `json:"keysNotSet,omitempty"`
 }
 
 func sentence(s string) string {
@@ -579,6 +582,12 @@ func (a *API) home(w http.ResponseWriter, r *http.Request) {
 			// The address changes with the digest, so an old one is never replayed.
 			out.Digests[0].Audio = "/v1/digest/audio?d=" + today[0].ID
 		}
+	}
+	if a.Interpreter == nil || a.Speaker == nil {
+		out.KeysNotSet = append(out.KeysNotSet, "OPENAI_API_KEY")
+	}
+	if a.Transcriber == nil {
+		out.KeysNotSet = append(out.KeysNotSet, "DEEPGRAM_API_KEY")
 	}
 	suggested, err := a.Store.Reminders(ctx, "suggested")
 	if err != nil {

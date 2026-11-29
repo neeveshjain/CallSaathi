@@ -23,6 +23,7 @@ import {GuidedForwardingStep} from './GuidedForwardingStep';
 import {PromiseStep} from './PromiseStep';
 import {ConsentStep, LanguageStep, PermissionStep, SimStep} from './SetupSteps';
 import {StepBanner} from './StepLayout';
+import {CallVerifyStep} from './CallVerifyStep';
 import {VerifyStep} from './VerifyStep';
 
 type Props = {
@@ -136,7 +137,15 @@ export function OnboardingFlow({onDone}: Props) {
         screen = <PromiseStep onNext={next} />;
         break;
       case 'verify':
-        screen = <VerifyStep onBack={goBack} onVerified={next} />;
+        screen = api.onboarding.callVerify ? (
+          <CallVerifyStep
+            verify={api.onboarding.callVerify}
+            onBack={goBack}
+            onVerified={next}
+          />
+        ) : (
+          <VerifyStep onBack={goBack} onVerified={next} />
+        );
         break;
       case 'language':
         screen = (

@@ -1,5 +1,13 @@
 import React from 'react';
-import {Modal, Pressable, ScrollView, StyleSheet, View} from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {strings} from '../strings';
 import {useTheme} from '../theme/ThemeProvider';
@@ -23,7 +31,12 @@ export function Sheet({visible, onClose, children, testID}: Props) {
       animationType="fade"
       statusBarTranslucent
       onRequestClose={onClose}>
-      <View style={styles.root}>
+      {/* A sheet sits at the bottom of the screen, exactly where the
+          keyboard opens. This lifts it above the keyboard, so a field in
+          it stays in view while the user types. */}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.root}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={strings.cancel}
@@ -42,11 +55,13 @@ export function Sheet({visible, onClose, children, testID}: Props) {
           }}>
           <View style={[styles.handle, {backgroundColor: colors.hairline}]} />
           <ScrollView
+            // A button in the sheet works on the first tap, keyboard open or not.
+            keyboardShouldPersistTaps="handled"
             contentContainerStyle={{paddingHorizontal: metrics.screenPadding}}>
             {children}
           </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

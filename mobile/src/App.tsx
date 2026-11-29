@@ -56,6 +56,24 @@ type DevMenu = {
   live: boolean;
 };
 
+/**
+ * The development menu's name for a source. On the real backend, the
+ * entries that only show demo data say so: what is typed in them (a name
+ * in setup, a rule) is not saved anywhere.
+ */
+export function devLabel(s: Source, live: boolean): string {
+  switch (s) {
+    case 'live':
+      return 'Real data';
+    case 'liveFirstRun':
+      return 'Real setup, from the start (saves your name)';
+    case 'liveSetup':
+      return 'Real setup, from forwarding';
+    default:
+      return live ? `Demo: ${s}` : s;
+  }
+}
+
 type ShellProps = {
   dev?: DevMenu;
   /** Show setup instead of the tabs. */
@@ -144,7 +162,7 @@ function Shell({dev, onboarding, senior}: ShellProps) {
               ))
             : null}
           {(dev.live
-            ? (['live', 'liveSetup', ...scenarios] as Source[])
+            ? (['live', 'liveFirstRun', 'liveSetup', ...scenarios] as Source[])
             : scenarios
           ).map(s => (
             <Pressable
@@ -159,7 +177,7 @@ function Shell({dev, onboarding, senior}: ShellProps) {
               <Text
                 variant="bodyLarge"
                 color={s === dev.scenario ? 'accent' : 'ink'}>
-                {s}
+                {devLabel(s, dev.live)}
               </Text>
             </Pressable>
           ))}

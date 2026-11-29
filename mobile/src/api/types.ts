@@ -594,9 +594,6 @@ export type ConsentChoices = {
   improve: boolean;
 };
 
-/** Why a code could not be sent to a number. */
-export type SendCodeProblem = 'refused' | 'tooMany' | 'failed';
-
 /** What setup needs from the backend and from the phone itself. */
 export interface OnboardingApi {
   /**
@@ -608,9 +605,7 @@ export interface OnboardingApi {
   /** The step to resume at, when the user left mid-setup (US-ONB-12). */
   getResume(): Promise<OnboardingStep | null>;
   saveProgress(step: OnboardingStep): Promise<void>;
-  /** Texts a code to the number. Resolves with a problem when none was
-   *  sent: the number was refused, too many were asked for, or it failed. */
-  sendCode(number: string): Promise<SendCodeProblem | void>;
+  sendCode(number: string): Promise<void>;
   verifyCode(code: string): Promise<'ok' | 'wrong' | 'expired'>;
   setLanguage(code: LanguageCode): Promise<void>;
   saveConsent(choices: ConsentChoices): Promise<void>;

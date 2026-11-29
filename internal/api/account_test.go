@@ -2,14 +2,11 @@ package api
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
-
-	"github.com/neeveshjain/CallSaathi/internal/otp"
 )
 
 func (h *harness) get(path string) map[string]any {
@@ -493,89 +490,5 @@ func TestTheUsersNumberComesFromTheAppNotFromConfiguration(t *testing.T) {
 	}
 	if rec, _ := h.do("app", http.MethodPost, "/internal/dial", map[string]any{"from": other}); rec.Code != http.StatusUnauthorized {
 		t.Errorf("dial without the agent's secret = %d", rec.Code)
-	}
-}
-
-// fakeVerifier stands in for the SMS service: the code is always 246810.
-type fakeVerifier struct {
-	sent    []string
-	sendErr error
-	expired bool
-}
-
-func (f *fakeVerifier) Send(_ context.Context, number string) error {
-	if f.sendErr != nil {
-		return f.sendErr
-	}
-	f.sent = append(f.sent, number)
-	return nil
-}
-
-func (f *fakeVerifier) Check(_ context.Context, _, code string) (otp.Result, error) {
-	switch {
-	case f.expired:
-		return otp.Expired, nil
-	case code == "246810":
-		return otp.OK, nil
-	}
-	return otp.Wrong, nil
-}
-
-func TestNumberIsKeptOnlyWhenTheCodeIsRight(t *testing.T) {
-	h := newHarness(t)
-	number := func() string {
-		t.Helper()
-		user, err := h.db.User(context.Background())
-		if err != nil {
-			t.Fatal(err)
-		}
-		return user.MSISDN
-	}
-	before := number()
-	send := map[string]any{"number": "98765 43210"}
-
-	// With no SMS service, the routes say so and the app falls back.
-	h.must(http.StatusServiceUnavailable, http.MethodPost, "/v1/verify/send", send)
-	h.must(http.StatusServiceUnavailable, http.MethodPost, "/v1/verify/check", map[string]any{"code": "246810"})
-
-	v := &fakeVerifier{}
-	h.api.Verifier = v
-	// A typed number is no longer accepted unchecked.
-	h.must(http.StatusForbidden, http.MethodPut, "/v1/account/number", send)
-	// A code with no number waiting has nothing to match.
-	if got := h.must(http.StatusOK, http.MethodPost, "/v1/verify/check", map[string]any{"code": "246810"}); got["result"] != "expired" {
-		t.Fatalf("check before send = %v", got)
-	}
-
-	h.must(http.StatusBadRequest, http.MethodPost, "/v1/verify/send", map[string]any{"number": "12345"})
-	v.sendErr = otp.ErrRefused
-	h.must(http.StatusUnprocessableEntity, http.MethodPost, "/v1/verify/send", send)
-	v.sendErr = otp.ErrTooMany
-	h.must(http.StatusTooManyRequests, http.MethodPost, "/v1/verify/send", send)
-	v.sendErr = errors.New("down")
-	h.must(http.StatusBadGateway, http.MethodPost, "/v1/verify/send", send)
-	v.sendErr = nil
-
-	h.must(http.StatusNoContent, http.MethodPost, "/v1/verify/send", send)
-	if len(v.sent) != 1 || v.sent[0] != "+919876543210" {
-		t.Fatalf("sent to %v", v.sent)
-	}
-	h.must(http.StatusBadRequest, http.MethodPost, "/v1/verify/check", map[string]any{"code": "abc"})
-	if got := h.must(http.StatusOK, http.MethodPost, "/v1/verify/check", map[string]any{"code": "111111"}); got["result"] != "wrong" {
-		t.Fatalf("wrong code = %v", got)
-	}
-	if number() != before {
-		t.Fatal("number kept after a wrong code")
-	}
-	// A wrong code can be tried again; the right one saves the number.
-	if got := h.must(http.StatusOK, http.MethodPost, "/v1/verify/check", map[string]any{"code": "246810"}); got["result"] != "ok" {
-		t.Fatalf("right code = %v", got)
-	}
-	if number() != "+919876543210" {
-		t.Fatalf("number = %q", number())
-	}
-	// The code is finished once used.
-	if got := h.must(http.StatusOK, http.MethodPost, "/v1/verify/check", map[string]any{"code": "246810"}); got["result"] != "expired" {
-		t.Fatalf("reused code = %v", got)
 	}
 }

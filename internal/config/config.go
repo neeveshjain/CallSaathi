@@ -54,11 +54,6 @@ type Config struct {
 	OpenAITextModel string
 	OpenAISpeech    string
 	DeepgramKey     string
-	// Twilio Verify texts the code that proves the user's number. All
-	// three are needed; without them the code in setup is simulated.
-	TwilioAccountSID string
-	TwilioAuthToken  string
-	TwilioVerifySID  string
 }
 
 // LoadDotEnv sets variables from a KEY=VALUE file without overriding ones
@@ -123,9 +118,6 @@ func FromEnv() (Config, error) {
 		OpenAITextModel:  get("OPENAI_TEXT_MODEL", ""),
 		OpenAISpeech:     get("OPENAI_SPEECH_MODEL", ""),
 		DeepgramKey:      get("DEEPGRAM_API_KEY", ""),
-		TwilioAccountSID: get("TWILIO_ACCOUNT_SID", ""),
-		TwilioAuthToken:  get("TWILIO_AUTH_TOKEN", ""),
-		TwilioVerifySID:  get("TWILIO_VERIFY_SERVICE_SID", ""),
 	}
 	// Numbers may be typed the way they are dialled (02048565367).
 	for _, n := range []struct {

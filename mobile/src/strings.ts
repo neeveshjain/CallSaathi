@@ -340,14 +340,6 @@ export const strings = {
       body: 'I’ll answer calls to this number when you can’t.',
       send: 'Send code',
       label: 'Mobile number',
-      // Not in the specs: a code that could not be sent.
-      problem: {
-        refused:
-          'I couldn’t send a code to this number. Check it and try again.',
-        tooMany: 'Too many codes asked for. Wait a few minutes and try again.',
-        failed:
-          'I couldn’t send the code. Check your connection and try again.',
-      },
     },
     code: {
       title: 'Enter the code',

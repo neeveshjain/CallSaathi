@@ -79,7 +79,7 @@ These need native code, a backend or a later part, and are wired in the part nam
 | The guardian's daily-summary notification (P-44) and the scam push | UI-10 |
 | Senior mode: nothing is spoken aloud; "Hear all of them" and "Fix this" say "not built yet"; the full-screen cards are raised by mock data, and answering one only dismisses it | AI part and backend |
 | Live transcript while speaking | The words appear when you tap to stop, not as you speak; streaming recognition is not built |
-| On real data, forwarding in setup is done by hand step by step and the test call is real (DECISIONS.md D-63 to D-65). The SMS code is real when Twilio Verify is set up in `.env` (D-97) and simulated otherwise. Still simulated: the permission dialogs, and one-tap forwarding on Android | Kotlin modules in an Expo development build and the backend, after B-6 |
+| On real data, forwarding in setup is done by hand step by step and the test call is real (DECISIONS.md D-63 to D-65). Still simulated: the SMS code, the permission dialogs, and one-tap forwarding on Android | Kotlin modules in an Expo development build and the backend, after B-6 |
 | "Change my voice" in setup | UI-9 |
 | The under-18 exit screen (US-ONB-14): the design uses a checkbox, which leaves no way to declare being under 18 | Needs a design decision |
 | Sanchar Saathi report: opens the portal, details are not sent to it | Open question in TECH_SPEC §27 |

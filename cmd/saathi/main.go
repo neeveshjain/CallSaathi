@@ -18,7 +18,6 @@ import (
 	"github.com/neeveshjain/CallSaathi/internal/config"
 	"github.com/neeveshjain/CallSaathi/internal/httpx"
 	"github.com/neeveshjain/CallSaathi/internal/logging"
-	"github.com/neeveshjain/CallSaathi/internal/otp"
 	"github.com/neeveshjain/CallSaathi/internal/store"
 )
 
@@ -69,10 +68,6 @@ func run(log *slog.Logger) error {
 	if deepgram := ai.NewDeepgram(cfg.DeepgramKey); deepgram != nil {
 		app.Transcriber = deepgram
 	}
-	if twilio := otp.NewTwilio(cfg.TwilioAccountSID, cfg.TwilioAuthToken, cfg.TwilioVerifySID); twilio != nil {
-		app.Verifier = twilio
-	}
-	log.Info("number check", "sms", app.Verifier != nil)
 	log.Info("ai services",
 		"understanding", app.Interpreter != nil, "scam_check", app.Guard != nil,
 		"speech", app.Speaker != nil, "recognition", app.Transcriber != nil)

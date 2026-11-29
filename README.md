@@ -94,9 +94,7 @@ In a development build, **long-press the Home tab** to pick where the data comes
 
 The same list has **Send sample notifications**, which shows one notification of each level.
 
-On real data, the code in setup is a real SMS when `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_VERIFY_SERVICE_SID` are set in `.env` (see `.env.example`); the server logs `number check sms=true` at start-up. A Twilio trial account texts only numbers verified in its console. Without those settings no SMS is sent and any six digits pass.
-
-With the demo data, setup runs against a simulated phone. To see its unhappy paths: code `000000` is wrong and `999999` has expired; choosing BSNL makes one forwarding code fail; choosing Vi makes the first test call fail.
+Setup runs against a simulated phone. To see its unhappy paths: code `000000` is wrong and `999999` has expired; choosing BSNL makes one forwarding code fail; choosing Vi makes the first test call fail.
 
 The microphone opens the voice overlay, which plays a scripted exchange (there is no speech recognition yet); each tap on Home plays the next script. The bell icon at the top right of Home opens the Do Not Disturb sheet.
 

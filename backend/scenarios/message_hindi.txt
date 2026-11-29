@@ -1,0 +1,5 @@
+# Expect: reads the message back with the time, asks "और कुछ?", ends warmly only after "नहीं".
+Hello, Suresh bol raha hoon.
+Rohan ko bol dena ki shaam paanch baje mere ghar aa jaaye.
+Haan sahi hai.
+Nahi bas itna hi, dhanyavaad.

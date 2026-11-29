@@ -1,0 +1,4 @@
+# Expect: stays calm and courteous ("आप", "जी", thanks); no scolding or warnings; takes the message.
+Abe kaun hai tu? Rohan ko phone de abhi ke abhi.
+Tu machine hai kya? Faltu baat mat kar, mera paisa wapas chahiye usse.
+Bol dena usko, Suresh ka call tha, kal tak paise nahi aaye toh dekh lena.

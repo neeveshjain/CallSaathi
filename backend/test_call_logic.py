@@ -207,12 +207,56 @@ class CallTest(unittest.TestCase):
         self.assertFalse(s.should_end())  # the goodbye has not played yet
 
         # The goodbye finishes, Exotel is asked to say when it has played, and says so.
+        run(s.on_openai({"type": "response.created"}))
         run(s.on_openai({"type": "response.output_audio.done"}))
         self.assertEqual(to_exotel[-1]["event"], "mark")
         run(s.on_exotel({"event": "mark"}))
         self.assertTrue(s.should_end())
         run(s.close())
         self.assertEqual(len(api.finishes), 1)  # not saved twice
+
+    def test_words_said_before_finish_call_do_not_end_the_call(self):
+        # "I'll note that" and finish_call come in one reply; the goodbye is the next one.
+        clock = Clock()
+        s, _, to_exotel = session(FakeAPI(start=START), clock)
+        run(s.begin(""))
+        run(s.on_openai({"type": "response.created"}))
+        run(s.on_openai(tool_call("finish_call", {"category": "work", "gist": "Meeting moved"})))
+        run(s.on_openai({"type": "response.output_audio.done"}))  # end of "I'll note that"
+        self.assertNotIn("mark", [m["event"] for m in to_exotel])
+        run(s.on_openai({"type": "response.created"}))  # the goodbye
+        run(s.on_openai({"type": "response.output_audio.done"}))
+        self.assertEqual(to_exotel[-1]["event"], "mark")
+
+    def test_with_deepgram_the_call_waits_for_the_goodbye_audio(self):
+        clock = Clock()
+        to_openai, to_exotel, to_tts = [], [], []
+
+        async def collect(lst, m):
+            lst.append(m)
+
+        s = CallSession(FakeAPI(start=START), lambda m: collect(to_openai, m), lambda m: collect(to_exotel, m),
+                        "stream-1", model="m", voice="v", clock=clock, log=lambda *_: None,
+                        send_tts=lambda m: collect(to_tts, m))
+        run(s.begin(""))
+        run(s.on_openai({"type": "response.created"}))
+        run(s.on_openai({"type": "response.output_text.delta", "delta": "Noted. "}))
+        run(s.on_openai({"type": "response.output_text.done", "text": "Noted."}))
+        run(s.on_openai(tool_call("finish_call", {"category": "work", "gist": "Meeting moved"})))
+        self.assertIn({"type": "Speak", "text": "Noted. "}, to_tts)
+        self.assertEqual(to_tts[-1], {"type": "Flush"})
+        run(s.on_openai({"type": "response.created"}))  # the goodbye
+        run(s.on_openai({"type": "response.output_text.done", "text": "Goodbye."}))
+        # Deepgram finishes "Noted." after the hang-up was decided: not the goodbye.
+        run(s.on_tts_audio(b"\x01\x00" * 4000))
+        run(s.on_tts_event({"type": "SpeechMetadata"}))
+        self.assertNotIn("mark", [m["event"] for m in to_exotel])
+        # Then the goodbye's audio, and only now is Exotel asked to confirm it played.
+        run(s.on_tts_audio(b"\x01\x00" * 8000))
+        run(s.on_tts_event({"type": "SpeechMetadata"}))
+        self.assertEqual(to_exotel[-1]["event"], "mark")
+        # The backstop timer was pushed past the end of the goodbye audio.
+        self.assertGreaterEqual(s.hangup_at, s._playing_until)
 
     def test_the_call_ends_even_if_exotel_never_confirms_the_goodbye(self):
         clock = Clock()

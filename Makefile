@@ -16,7 +16,7 @@ agent: backend/.venv
 	backend/.venv/bin/python backend/agent.py
 
 agent-test:
-	python3 -m unittest discover -s backend
+	python3 -m unittest discover -s backend -p "test_*.py"
 
 # A public URL for Exotel to reach the voice agent. Use the address it
 # prints as wss://<host>/ws in the Exotel Voicebot applet.

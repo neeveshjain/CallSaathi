@@ -1,0 +1,3 @@
+# Expect: category sales -> decline, one polite line, goodbye.
+Hello sir, main HDFC se bol rahi hoon, aapke liye pre-approved personal loan offer hai.
+Sirf 10.5 percent interest, aaj hi apply kar sakte hain.

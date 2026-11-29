@@ -17,6 +17,7 @@ Settings come from the .env file in the repo root: OPENAI_API_KEY,
 AGENT_API_TOKEN and SAATHI_API_URL. Never put a key in this file.
 """
 import asyncio
+import contextlib
 import hmac
 import json
 import os
@@ -29,6 +30,7 @@ from websockets.asyncio.client import connect
 from websockets.asyncio.server import serve
 
 from call_logic import CallSession, SaathiAPI, load_generated_secrets
+from speech import GreetingCache, Settings, tls_context
 
 # One secrets file for the whole project: the .env in the repo root.
 ROOT = Path(__file__).resolve().parent.parent
@@ -64,6 +66,12 @@ if not RECORDINGS_DIR.is_absolute():
 STREAM_SECRET = os.environ.get("STREAM_SECRET", "")
 KEY_REQUIRED = os.environ.get("STREAM_KEY_REQUIRED", "") == "on" and bool(STREAM_SECRET)
 
+# Who speaks: OpenAI (default) or Deepgram's Hindi voice (AGENT_TTS=deepgram).
+SPEECH = Settings()
+# The greeting is rendered once per user name and voice, then played instantly.
+# Kept in the data folder, beside the database (a volume in Docker).
+GREETINGS = GreetingCache(SPEECH, SECRETS_FILE.parent / "greetings")
+
 API = SaathiAPI(os.environ.get("SAATHI_API_URL", "http://127.0.0.1:3000"),
                 os.environ.get("AGENT_API_TOKEN", ""))
 
@@ -84,23 +92,47 @@ async def handle_call(exotel):
         return
 
     try:
-        async with connect(
-            OPENAI_URL,
-            additional_headers={"Authorization": f"Bearer {API_KEY}"},
-            max_size=None,
-        ) as openai:
+        async with contextlib.AsyncExitStack() as stack:
+            # The greeting plays first, while OpenAI and Deepgram connect: until
+            # they are up, what the call sends them waits here, in order.
+            links = {"openai": None, "tts": None}
+            waiting = {"openai": [], "tts": []}
+
+            def sender(name):
+                async def send(m):
+                    if links[name] is None:
+                        waiting[name].append(m)
+                    else:
+                        await links[name].send(json.dumps(m))
+                return send
+
+            async def link(name, url, headers):
+                ws = await stack.enter_async_context(
+                    connect(url, additional_headers=headers, max_size=None, ssl=tls_context()))
+                for m in waiting[name]:
+                    await ws.send(json.dumps(m))
+                waiting[name].clear()
+                links[name] = ws
+
             session = CallSession(
                 API,
-                send_openai=lambda m: openai.send(json.dumps(m)),
+                send_openai=sender("openai"),
                 send_exotel=lambda m: exotel.send(json.dumps(m)),
                 stream_sid=stream_sid,
                 model=MODEL,
                 voice=VOICE,
                 transcribe_model=TRANSCRIBE_MODEL,
                 recordings_dir=RECORDINGS_DIR,
+                send_tts=sender("tts") if SPEECH.deepgram else None,
+                greeting_audio=GREETINGS.get, tts_gender=SPEECH.gender,
             )
-            await session.begin(from_number)
-            print(f"OpenAI session open ({MODEL}, voice={VOICE})")
+            connecting = [link("openai", OPENAI_URL, {"Authorization": f"Bearer {API_KEY}"})]
+            if SPEECH.deepgram:
+                connecting.append(link("tts", *SPEECH.deepgram_ws()))
+            # The rules lookup and the greeting run alongside the connections.
+            await asyncio.gather(session.begin(from_number), *connecting)
+            openai, tts = links["openai"], links["tts"]
+            print(f"OpenAI session open ({MODEL}), speaking: {SPEECH.voice_name}")
 
             async def phone_to_openai():
                 async for raw in exotel:
@@ -119,7 +151,15 @@ async def handle_call(exotel):
                     await session.tick()
                     await asyncio.sleep(0.2)
 
-            tasks = [asyncio.create_task(t()) for t in (phone_to_openai, openai_to_phone, watchdog)]
+            async def tts_to_phone():
+                async for raw in tts:
+                    if isinstance(raw, bytes):
+                        await session.on_tts_audio(raw)
+                    else:
+                        await session.on_tts_event(json.loads(raw))
+
+            loops = [phone_to_openai, openai_to_phone, watchdog] + ([tts_to_phone] if tts else [])
+            tasks = [asyncio.create_task(t()) for t in loops]
             done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for t in pending:
                 t.cancel()
@@ -195,6 +235,7 @@ async def main():
             print(f"  {KEY_NOT_SET}")
         print(f"  tunnel:  cloudflared tunnel --url http://localhost:{PORT}")
         print(f"  key:     {'required (?key=...)' if KEY_REQUIRED else 'not required'}")
+        print(f"  voice:   {SPEECH.voice_name}{'  (' + SPEECH.problem + ')' if SPEECH.problem else ''}")
         print(f"  rules:   {API.base_url} ({'token set' if API.token else 'NO AGENT_API_TOKEN: calls will not be saved. Start the Go server first (make dev)'})")
         await asyncio.Future()
 

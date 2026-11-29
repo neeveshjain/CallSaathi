@@ -9,7 +9,7 @@ RUN useradd --uid 10001 --create-home saathi && mkdir /data && chown saathi:saat
 WORKDIR /app/backend
 COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
-COPY backend/agent.py backend/call_logic.py ./
+COPY backend/agent.py backend/call_logic.py backend/speech.py ./
 USER saathi
 ENV PYTHONUNBUFFERED=1 \
     AGENT_PORT=7860 \

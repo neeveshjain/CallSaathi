@@ -205,8 +205,9 @@ export default function App({client, onboarding, senior}: Props) {
 
   // Development only: long-press the Home tab to pick a demo state
   // (healthy, first run, broken forwarding, ...) served by the mock client.
+  // A release build can opt in with EXPO_PUBLIC_DEMO_MENU=1, for demo APKs.
   const dev: DevMenu | undefined =
-    __DEV__ && !client
+    (__DEV__ || process.env.EXPO_PUBLIC_DEMO_MENU === '1') && !client
       ? {scenario, pick: setScenario, live: !!rest}
       : undefined;
 

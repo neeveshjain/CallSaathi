@@ -94,7 +94,7 @@ In a development build, **long-press the Home tab** to pick where the data comes
 
 The same list has **Send sample notifications**, which shows one notification of each level.
 
-On real data the number is verified by a call: the app dials the CallSaathi number, the server reads the caller's number, and the agent confirms and hangs up (the Go server and the agent must both be running, and Exotel must point at the tunnel). With the demo data, setup runs against a simulated phone. To see its unhappy paths: code `000000` is wrong and `999999` has expired; choosing BSNL makes one forwarding code fail; choosing Vi makes the first test call fail.
+Setup runs against a simulated phone. To see its unhappy paths: code `000000` is wrong and `999999` has expired; choosing BSNL makes one forwarding code fail; choosing Vi makes the first test call fail.
 
 The microphone opens the voice overlay, which plays a scripted exchange (there is no speech recognition yet); each tap on Home plays the next script. The bell icon at the top right of Home opens the Do Not Disturb sheet.
 

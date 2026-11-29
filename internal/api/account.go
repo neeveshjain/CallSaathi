@@ -570,6 +570,27 @@ func (a *API) setup(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]any{"done": user.SetupDone, "hasNumber": user.MSISDN != ""})
 }
 
+// putNumber records the user's own mobile number. It comes from the app,
+// where the user types it in setup; it is never read from configuration.
+func (a *API) putNumber(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Number string `json:"number"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	number, err := phone.Normalize(body.Number)
+	if err != nil || number == "" {
+		httpx.Error(w, http.StatusBadRequest, "bad_number")
+		return
+	}
+	if err := a.Store.SetUserNumber(r.Context(), number); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (a *API) putSetup(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Done *bool `json:"done"`

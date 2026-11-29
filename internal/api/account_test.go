@@ -467,13 +467,9 @@ func TestTheUsersNumberComesFromTheAppNotFromConfiguration(t *testing.T) {
 		t.Errorf("connected with no number to ring: %v", p)
 	}
 
-	// The number cannot be typed in: it is kept only from a call it placed.
-	if rec, _ := h.do("app", http.MethodPut, "/v1/account/number", map[string]any{"number": "98765 43210"}); rec.Code == http.StatusNoContent {
-		t.Fatalf("an unverified number was accepted")
-	}
-	h.must(http.StatusOK, http.MethodPost, "/v1/verify", nil)
-	h.do("agent", http.MethodPost, "/internal/calls", map[string]any{"from": "09876543210"})
-	h.must(http.StatusNoContent, http.MethodPost, "/v1/verify/confirm", nil)
+	h.must(http.StatusBadRequest, http.MethodPut, "/v1/account/number", map[string]any{"number": "12345"})
+	h.must(http.StatusBadRequest, http.MethodPut, "/v1/account/number", map[string]any{})
+	h.must(http.StatusNoContent, http.MethodPut, "/v1/account/number", map[string]any{"number": "98765 43210"})
 	if h.get("/v1/setup")["hasNumber"] != true {
 		t.Errorf("the number was not kept")
 	}
@@ -494,90 +490,5 @@ func TestTheUsersNumberComesFromTheAppNotFromConfiguration(t *testing.T) {
 	}
 	if rec, _ := h.do("app", http.MethodPost, "/internal/dial", map[string]any{"from": other}); rec.Code != http.StatusUnauthorized {
 		t.Errorf("dial without the agent's secret = %d", rec.Code)
-	}
-}
-
-func TestVerifyByCall(t *testing.T) {
-	h := newHarness(t)
-	const mine = "+919000011111"
-	start := func(from string) map[string]any {
-		t.Helper()
-		rec, body := h.do("agent", http.MethodPost, "/internal/calls", map[string]any{"from": from})
-		if rec.Code != http.StatusOK {
-			t.Fatalf("start = %d %s", rec.Code, rec.Body)
-		}
-		return body
-	}
-	state := func() (string, string) {
-		t.Helper()
-		_, body := h.do("app", http.MethodGet, "/v1/verify", nil)
-		return body["state"].(string), body["number"].(string)
-	}
-
-	// With no verification waiting, a call is an ordinary call.
-	if s, _ := state(); s != "idle" {
-		t.Fatalf("state = %q, want idle", s)
-	}
-	if body := start(mine); body["verify"] != nil || body["call_id"] == nil {
-		t.Fatalf("ordinary call treated as verification: %v", body)
-	}
-	if rec, _ := h.do("app", http.MethodPost, "/v1/verify/confirm", nil); rec.Code != http.StatusConflict {
-		t.Fatalf("confirm with nothing heard = %d", rec.Code)
-	}
-
-	rec, body := h.do("app", http.MethodPost, "/v1/verify", nil)
-	if rec.Code != http.StatusOK || body["dial"] != "+912048565367" {
-		t.Fatalf("start verify = %d %v", rec.Code, body)
-	}
-	if s, _ := state(); s != "waiting" {
-		t.Fatalf("state = %q, want waiting", s)
-	}
-
-	// A withheld number proves nothing.
-	if body := start(""); body["verify"] != true || body["heard"] != false {
-		t.Fatalf("withheld call = %v", body)
-	}
-	if s, _ := state(); s != "hidden" {
-		t.Fatalf("state = %q, want hidden", s)
-	}
-
-	// The call is claimed, keeps no call record, and waits to be confirmed.
-	before := len(h.list("/v1/calls"))
-	if body := start(mine); body["verify"] != true || body["heard"] != true || body["call_id"] != nil {
-		t.Fatalf("verification call = %v", body)
-	}
-	if after := len(h.list("/v1/calls")); after != before {
-		t.Fatalf("verification call was kept: %d calls, was %d", after, before)
-	}
-	if s, n := state(); s != "heard" || n != mine {
-		t.Fatalf("state = %q %q", s, n)
-	}
-	// A second caller in the window is an ordinary call and changes nothing.
-	if body := start("+919000022222"); body["verify"] != nil {
-		t.Fatalf("second call claimed: %v", body)
-	}
-	user, _ := h.db.User(context.Background())
-	if user.MSISDN == mine {
-		t.Fatal("number saved before the user confirmed it")
-	}
-
-	if rec, _ := h.do("app", http.MethodPost, "/v1/verify/confirm", nil); rec.Code != http.StatusNoContent {
-		t.Fatalf("confirm = %d %s", rec.Code, rec.Body)
-	}
-	if user, _ = h.db.User(context.Background()); user.MSISDN != mine {
-		t.Fatalf("number = %q", user.MSISDN)
-	}
-	if s, _ := state(); s != "idle" {
-		t.Fatalf("state after confirm = %q", s)
-	}
-
-	// The window closes by itself.
-	h.do("app", http.MethodPost, "/v1/verify", nil)
-	h.api.Now = func() time.Time { return now.Add(verifyWindow + time.Second) }
-	if s, _ := state(); s != "expired" {
-		t.Fatalf("state = %q, want expired", s)
-	}
-	if body := start(mine); body["verify"] != nil {
-		t.Fatalf("call after the window claimed: %v", body)
 	}
 }

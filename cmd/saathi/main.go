@@ -126,7 +126,7 @@ func seed(ctx context.Context, log *slog.Logger, db *store.Store, cfg config.Con
 		return err
 	}
 	// Neither the user's name nor their number is configured here. The
-	// app supplies both: the number from the call that verifies it, the name from "What
+	// app sends both: the number from the verify step, the name from "What
 	// should callers call you?". Until then the agent names nobody.
 	data.User.Name = ""
 	seeded, err := db.SeedIfEmpty(ctx, data, "", cfg.AgentNumber, time.Now())

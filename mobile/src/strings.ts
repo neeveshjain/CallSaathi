@@ -351,29 +351,6 @@ export const strings = {
       expired: 'This code has expired.',
       label: 'Six-digit code',
     },
-    // Not in the specs: the number is proved by a call, not a texted code.
-    callVerify: {
-      title: 'Call me to verify your number',
-      body: 'Call from the SIM you want me to answer. I’ll read your number from the call and hang up. It takes about ten seconds.',
-      call: 'Call now',
-      tryAgain: 'Call again',
-      waitingTitle: 'Waiting for your call',
-      waitingBody: (number: string) =>
-        `If the call didn’t start, dial ${number} yourself, then come back here.`,
-      listening: 'Listening for your call…',
-      callAgain: 'Call again',
-      heardTitle: 'Is this your number?',
-      heardBody: 'This is the number that just called me.',
-      yes: 'Yes, that’s my number',
-      no: 'No, call again',
-      problem: {
-        hidden:
-          'I couldn’t see your number. Switch on caller ID (Settings, Phone, Show My Caller ID) and call again.',
-        expired: 'I didn’t get a call. Try again.',
-        offline:
-          'I couldn’t reach the server. Check your connection and try again.',
-      },
-    },
     language: {
       title: 'Which language should I speak?',
       body: 'You can change this later.',

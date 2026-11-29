@@ -34,16 +34,6 @@ NO_ONE_THERE = (
     "Goodbye.\""
 )
 
-# The user calling in from the app's setup to prove their number.
-VERIFIED = (
-    "Say exactly, in English, and nothing else: \"Thank you. Your number is verified. "
-    "Please go back to the app. Goodbye.\""
-)
-NUMBER_HIDDEN = (
-    "Say exactly, in English, and nothing else: \"I could not see your number. "
-    "Please switch on caller ID and call again. Goodbye.\""
-)
-
 # The user's choice of voice, as OpenAI Realtime names them.
 VOICES = {"woman": "marin", "man": "cedar"}
 
@@ -401,7 +391,6 @@ class CallSession:
         self._caller_speaking = False
         self._responding = False
         self._checks = 0
-        self._one_line = False  # a verification call: say one line, hear nothing
         self._out = bytearray()
         self._down = Downsample24kTo8k()
         # Where the call's audio is written when it ends; None keeps none.
@@ -430,10 +419,6 @@ class CallSession:
                 self.recordings_dir = None
         else:
             self.log("[saathi] Go server not reachable: answering without rules or saving")
-
-        if ctx and ctx.get("verify") is True:
-            await self._verify(ctx.get("heard") is True)
-            return
 
         action = (decision or {}).get("action")
         if action == "decline_silently":
@@ -487,36 +472,6 @@ class CallSession:
             opening = greeting_instruction(self.user_name)
         await self._openai({"type": "response.create", "response": {"instructions": opening}})
 
-    async def _verify(self, heard: bool) -> None:
-        """The user's own call from setup. The Go server has already read
-        the number; this says one line and hangs up. Nothing is saved, no
-        tools are offered, and no audio is kept."""
-        self.recordings_dir = None
-        self._one_line = True
-        line = VERIFIED if heard else NUMBER_HIDDEN
-        await self._openai({
-            "type": "session.update",
-            "session": {
-                "type": "realtime",
-                "model": self.model,
-                "instructions": "You say the one line you are given and nothing else.",
-                "output_modalities": ["audio"],
-                "audio": {
-                    "input": {
-                        "format": {"type": "audio/pcm", "rate": 24000},
-                        "turn_detection": {"type": "server_vad", "create_response": False,
-                                           "interrupt_response": False},
-                    },
-                    "output": {
-                        "format": {"type": "audio/pcm", "rate": 24000},
-                        "voice": self.voice,
-                    },
-                },
-            },
-        })
-        self._hang_up_soon()
-        await self._openai({"type": "response.create", "response": {"instructions": line}})
-
     # -- audio from the phone --
 
     async def on_exotel(self, msg: dict) -> None:
@@ -565,8 +520,6 @@ class CallSession:
             self._caller_speaking = False
             self._quiet_since = self.clock()
 
-        elif t == "input_audio_buffer.speech_started" and self._one_line:
-            pass  # a verification call: the one line is not cut short
         elif t == "input_audio_buffer.speech_started":
             # The caller is there: start counting silence afresh.
             self._caller_speaking = True

@@ -138,14 +138,6 @@ func (a *API) startCall(w http.ResponseWriter, r *http.Request) {
 	}
 	// A withheld or malformed number is an unknown caller, not an error.
 	from, _ := phone.Normalize(body.From)
-	// The user calling in to prove their number: not a call to handle or
-	// to keep. The agent says one line and hangs up.
-	if a.verify.take(from, now) {
-		httpx.JSON(w, http.StatusOK, map[string]any{
-			"verify": true, "heard": from != "", "voice": voiceOf(user),
-		})
-		return
-	}
 	caller, contact, err := a.Store.LookupCaller(ctx, from, now)
 	if err != nil {
 		a.fail(w, r, err)

@@ -48,7 +48,6 @@ type API struct {
 	voice  voiceState
 	guard  guardState
 	speech speechCache
-	verify verifyState
 }
 
 // Mount adds every route to the mux.
@@ -80,9 +79,7 @@ func (a *API) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /v1/settings", app(a.patchSettings))
 	mux.HandleFunc("GET /v1/setup", app(a.setup))
 	mux.HandleFunc("PUT /v1/setup", app(a.putSetup))
-	mux.HandleFunc("POST /v1/verify", app(a.startVerify))
-	mux.HandleFunc("GET /v1/verify", app(a.verifyStatus))
-	mux.HandleFunc("POST /v1/verify/confirm", app(a.confirmVerify))
+	mux.HandleFunc("PUT /v1/account/number", app(a.putNumber))
 	mux.HandleFunc("GET /v1/export", app(a.export))
 	mux.HandleFunc("DELETE /v1/recordings", app(a.deleteRecordings))
 	mux.HandleFunc("DELETE /v1/account", app(a.deleteAccount))

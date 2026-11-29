@@ -279,28 +279,16 @@ describe('REST client', () => {
     ]);
   });
 
-  it('verifies the number by a call: nothing is typed, the server hears it', async () => {
+  it('sends the number typed in setup to the server once the code is accepted', async () => {
     const {api, calls} = client({
-      [`POST ${base}/v1/verify`]: {json: {dial: '+912048565367'}},
-      [`GET ${base}/v1/verify`]: {
-        json: {state: 'heard', number: '+919876543210'},
-      },
-      [`POST ${base}/v1/verify/confirm`]: {status: 204},
+      [`PUT ${base}/v1/account/number`]: {status: 204},
     });
-    const verify = api.onboarding.callVerify;
-    expect(await verify?.start()).toEqual({dial: '+912048565367'});
-    expect(await verify?.status()).toEqual({
-      state: 'heard',
-      number: '+919876543210',
-    });
-    await verify?.confirm();
-    expect(calls.map(c => `${c.method} ${c.url.slice(base.length)}`)).toEqual([
-      'POST /v1/verify',
-      'GET /v1/verify',
-      'POST /v1/verify/confirm',
-    ]);
-    // The number is never sent from the app.
-    expect(calls.every(c => c.body === undefined)).toBe(true);
+    await api.onboarding.sendCode('+919876543210');
+    expect(calls).toHaveLength(0);
+    expect(await api.onboarding.verifyCode('000000')).toBe('wrong');
+    expect(calls).toHaveLength(0);
+    expect(await api.onboarding.verifyCode('123456')).toBe('ok');
+    expect(calls[0].body).toBe('{"number":"+919876543210"}');
   });
 
   it('the greeting uses the name from the app, and names nobody without one', async () => {

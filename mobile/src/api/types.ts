@@ -594,21 +594,6 @@ export type ConsentChoices = {
   improve: boolean;
 };
 
-/**
- * Proving the user's number by a call from it: the server reads the number
- * the call came from, and keeps it once the user says it is theirs.
- */
-export interface CallVerifyApi {
-  /** Starts listening. Resolves with the number to call, in E.164. */
-  start(): Promise<{dial: string}>;
-  status(): Promise<{
-    state: 'idle' | 'waiting' | 'heard' | 'hidden' | 'expired';
-    number: string;
-  }>;
-  /** Saves the number that was heard as the user's own. */
-  confirm(): Promise<void>;
-}
-
 /** What setup needs from the backend and from the phone itself. */
 export interface OnboardingApi {
   /**
@@ -622,9 +607,6 @@ export interface OnboardingApi {
   saveProgress(step: OnboardingStep): Promise<void>;
   sendCode(number: string): Promise<void>;
   verifyCode(code: string): Promise<'ok' | 'wrong' | 'expired'>;
-  /** Present on a real backend: the number is then verified by a call,
-   *  and the code screens are not shown. */
-  callVerify?: CallVerifyApi;
   setLanguage(code: LanguageCode): Promise<void>;
   saveConsent(choices: ConsentChoices): Promise<void>;
   /** Shows the system dialog. Resolves true when granted. */

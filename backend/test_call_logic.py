@@ -253,22 +253,6 @@ class CallTest(unittest.TestCase):
         self.assertEqual(len(api.finishes), 1)
         self.assertIsNotNone(s.hangup_at)
 
-    def test_a_verification_call_gets_one_line_and_keeps_nothing(self):
-        for heard, words in ((True, "Your number is verified"), (False, "could not see your number")):
-            api = FakeAPI(start={"verify": True, "heard": heard, "voice": "man"})
-            s, to_openai, to_exotel = session(api, recordings_dir="/nowhere")
-            run(s.begin("+919000011111"))
-            self.assertEqual([m["type"] for m in to_openai], ["session.update", "response.create"])
-            self.assertNotIn("tools", to_openai[0]["session"])
-            self.assertEqual(to_openai[0]["session"]["audio"]["output"]["voice"], "cedar")
-            self.assertIn(words, to_openai[1]["response"]["instructions"])
-            self.assertIsNotNone(s.hangup_at)
-            # Talking over the line does not cut it, and nothing is saved.
-            run(s.on_openai({"type": "input_audio_buffer.speech_started"}))
-            self.assertEqual(to_exotel, [])
-            run(s.close())
-            self.assertEqual((api.turns, api.finishes, api.recordings), ([], [], []))
-
     def test_a_repeat_blocked_caller_gets_no_greeting_at_all(self):
         repeat = dict(START, decision={"action": "decline_silently", "outcome": "declined", "rule": "order:block"})
         api = FakeAPI(start=repeat)

@@ -2,7 +2,6 @@ import {createMicRecorder, Recorder} from '../lib/recorder';
 import {createLiveVoiceSession, VoiceReply} from './liveVoice';
 import {
   ApiClient,
-  CallVerifyApi,
   BlockedNumber,
   CallDetail,
   CallSummary,
@@ -196,23 +195,29 @@ export function createRestClient({
     };
   }
 
-  // Setup on a real phone. Language and consent are still simulated; the
-  // number check, forwarding and the test call are real.
+  let enteredNumber: string | null = null;
+
+  // Setup on a real phone. The account steps (code, language, consent) are
+  // still simulated; forwarding and the test call are real.
   const onboarding: OnboardingApi = {
     ...fallback.onboarding,
     guided: true,
     // The phone's SIMs cannot be read without native code, so no SIM picker.
     getSims: async () => [],
-    // The user's own number reaches the server from the call they place to
-    // verify it. It is never typed, and it is not in any settings file.
-    callVerify: {
-      start: () => request<{dial: string}>('POST', '/v1/verify'),
-      status: () =>
-        request<Awaited<ReturnType<CallVerifyApi['status']>>>(
-          'GET',
-          '/v1/verify',
-        ),
-      confirm: () => request<void>('POST', '/v1/verify/confirm'),
+    // The user's own number reaches the server from here, once the code
+    // they were sent is accepted. It is not in any settings file.
+    async sendCode(number) {
+      enteredNumber = number;
+      await fallback.onboarding.sendCode(number);
+    },
+    async verifyCode(code) {
+      const result = await fallback.onboarding.verifyCode(code);
+      if (result === 'ok' && enteredNumber) {
+        await request<void>('PUT', '/v1/account/number', {
+          number: enteredNumber,
+        });
+      }
+      return result;
     },
     // The greeting as the agent really says it, spoken in the chosen
     // voice. With no name set yet it names nobody.

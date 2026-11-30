@@ -20,6 +20,16 @@
       },
       "predictiveBackGestureEnabled": false
     },
-    "plugins": ["expo-audio", "expo-font", "expo-asset"]
+    "plugins": [
+      "expo-audio",
+      "expo-font",
+      "expo-asset",
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "CallSaathi uses your contacts to show who is calling. Only names and numbers are sent to your CallSaathi server."
+        }
+      ]
+    ]
   }
 }

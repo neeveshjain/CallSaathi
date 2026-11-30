@@ -69,6 +69,7 @@ func (a *API) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/forwarding/check", app(a.forwardingCheck))
 	mux.HandleFunc("GET /v1/calls/{id}/recording", app(a.recording))
 	mux.HandleFunc("GET /v1/people", app(a.people))
+	mux.HandleFunc("POST /v1/people/import", app(a.importPeople))
 	mux.HandleFunc("PATCH /v1/people/{id}", app(a.patchPerson))
 	mux.HandleFunc("POST /v1/people/{id}/block", app(a.blockPerson))
 	mux.HandleFunc("GET /v1/blocked", app(a.blocked))

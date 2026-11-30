@@ -1,5 +1,12 @@
 import React, {useMemo, useState} from 'react';
-import {Pressable, ScrollView, StyleSheet, View} from 'react-native';
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import {useApi} from '../../api/ApiProvider';
 import {GroupKey, Person} from '../../api/types';
 import {Chip} from '../../components/Chip';
@@ -10,6 +17,7 @@ import {Sheet} from '../../components/Sheet';
 import {Skeleton} from '../../components/Skeleton';
 import {Text} from '../../components/Text';
 import {useUndoBar} from '../../components/UndoBar';
+import {readPhoneContacts} from '../../lib/phoneContacts';
 import {useLoad} from '../../lib/useLoad';
 import {strings} from '../../strings';
 import {useTheme} from '../../theme/ThemeProvider';
@@ -41,6 +49,7 @@ export function PeopleScreen({onBack, onOpenBlocked, refreshToken = 0}: Props) {
   const {state, reload, refresh} = useLoad(fetcher);
   const [menuFor, setMenuFor] = useState<Person | null>(null);
   const [groupFor, setGroupFor] = useState<Person | null>(null);
+  const [importing, setImporting] = useState(false);
 
   const root = [styles.root, {backgroundColor: colors.paper}];
   const pad = {paddingHorizontal: metrics.screenPadding};
@@ -112,6 +121,28 @@ export function PeopleScreen({onBack, onOpenBlocked, refreshToken = 0}: Props) {
         });
       })
       .catch(failed);
+  };
+
+  // Reads the phone's address book (the system asks first) and saves the
+  // names and numbers, so a caller who is in it is shown by name.
+  const importContacts = async () => {
+    setImporting(true);
+    try {
+      const found = await readPhoneContacts();
+      if (found.status !== 'ok') {
+        notify({text: strings.people.importDenied});
+      } else if (found.contacts.length === 0) {
+        notify({text: strings.people.importNone});
+      } else {
+        const done = await api.importContacts(found.contacts);
+        refresh();
+        notify({text: strings.people.imported(done.added, done.updated)});
+      }
+    } catch {
+      notify({text: strings.people.importFailed});
+    } finally {
+      setImporting(false);
+    }
   };
 
   const menuItems: {
@@ -238,6 +269,42 @@ export function PeopleScreen({onBack, onOpenBlocked, refreshToken = 0}: Props) {
             </View>
           </View>
         ) : null}
+
+        {Platform.OS === 'web' ? null : (
+          <Pressable
+            testID="people-import"
+            accessibilityRole="button"
+            accessibilityState={{busy: importing, disabled: importing}}
+            disabled={importing}
+            onPress={importContacts}
+            style={[
+              card,
+              styles.row,
+              styles.section,
+              styles.importRow,
+              {paddingHorizontal: metrics.cardPadding},
+            ]}>
+            <View style={styles.flex}>
+              <Text variant="bodyLarge" weight="500" color="accent">
+                {importing
+                  ? strings.people.importing
+                  : strings.people.importTitle}
+              </Text>
+              <Text variant="caption" color="inkMuted">
+                {strings.people.importBody}
+              </Text>
+            </View>
+            {importing ? (
+              <ActivityIndicator
+                testID="people-importing"
+                size="small"
+                color={colors.accent}
+              />
+            ) : (
+              <Icon name="chevron" size={20} color="accent" />
+            )}
+          </Pressable>
+        )}
 
         <Pressable
           testID="people-blocked"
@@ -369,6 +436,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   blockedRow: {minHeight: 56},
+  importRow: {minHeight: 72, paddingVertical: 12},
   scope: {
     minHeight: 56,
     flexDirection: 'row',

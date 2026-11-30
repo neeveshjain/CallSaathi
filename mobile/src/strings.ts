@@ -229,6 +229,25 @@ export const strings = {
       none: 'Contacts not shared — everyone is treated as unknown',
     },
     change: 'change',
+    importTitle: 'Import contacts from this phone',
+    importBody:
+      'So calls show the caller’s name. Only names and numbers are sent.',
+    importing: 'Importing…',
+    imported: (added: number, updated: number) =>
+      added === 0 && updated === 0
+        ? 'Your contacts are already up to date.'
+        : [
+            added > 0
+              ? `${added} ${added === 1 ? 'contact' : 'contacts'} added`
+              : '',
+            updated > 0 ? `${updated} updated` : '',
+          ]
+            .filter(Boolean)
+            .join(', ') + '.',
+    importNone: 'No contacts with a phone number were found.',
+    importDenied:
+      'Contacts are not allowed. Turn them on for this app in the phone’s Settings.',
+    importFailed: 'I couldn’t import your contacts. Try again.',
     empty: 'Add the people who should always get through.',
     menu: {
       addToGroup: 'Add to a group',

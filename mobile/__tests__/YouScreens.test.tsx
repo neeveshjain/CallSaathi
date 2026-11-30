@@ -5,6 +5,7 @@ import {BlockedScreen} from '../src/screens/you/BlockedScreen';
 import {KnowsScreen} from '../src/screens/you/KnowsScreen';
 import {PeopleScreen} from '../src/screens/you/PeopleScreen';
 import {YouScreen} from '../src/screens/you/YouScreen';
+import {strings} from '../src/strings';
 import {palettes} from '../src/theme/tokens';
 import {renderScreen} from '../test-utils/render';
 
@@ -63,6 +64,32 @@ describe('PeopleScreen (P-28)', () => {
     );
     return {onOpenBlocked, c};
   };
+
+  it('imports the phone’s contacts: asks the system, sends names and numbers only', async () => {
+    const {c} = await show();
+    const sent = jest.spyOn(c, 'importContacts');
+    await fireEvent.press(await screen.findByTestId('people-import'));
+    expect(await screen.findByText(strings.people.imported(2, 0))).toBeTruthy();
+    expect(sent).toHaveBeenCalledWith([
+      {name: 'Sanjay Gupta', numbers: ['+91 90000 12345']},
+      {name: 'City Couriers', numbers: ['020 4000 1234']},
+    ]);
+  });
+
+  it('says where to allow contacts when the system refuses', async () => {
+    const contacts = jest.requireMock('expo-contacts') as {
+      requestPermissionsAsync: jest.Mock;
+    };
+    contacts.requestPermissionsAsync.mockResolvedValueOnce({
+      granted: false,
+      canAskAgain: false,
+    });
+    const {c} = await show();
+    const sent = jest.spyOn(c, 'importContacts');
+    await fireEvent.press(await screen.findByTestId('people-import'));
+    expect(await screen.findByText(strings.people.importDenied)).toBeTruthy();
+    expect(sent).not.toHaveBeenCalled();
+  });
 
   it('shows priority people, groups, blocked count and contact scope', async () => {
     const {onOpenBlocked} = await show();

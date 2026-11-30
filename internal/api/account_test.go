@@ -492,3 +492,56 @@ func TestTheUsersNumberComesFromTheAppNotFromConfiguration(t *testing.T) {
 		t.Errorf("dial without the agent's secret = %d", rec.Code)
 	}
 }
+
+func TestImportingContactsNamesPastAndFutureCalls(t *testing.T) {
+	h := newHarness(t)
+	// A call from a number nobody has saved yet.
+	h.handle("+919000012345", nil, map[string]any{"category": "personal", "gist": "Will call again"})
+	if scope := h.get("/v1/people")["scope"]; scope != "priority" {
+		t.Fatalf("before any import, scope = %v", scope)
+	}
+	if who := h.list("/v1/calls")[0]["callerName"]; who == "Sanjay Gupta" {
+		t.Fatalf("the caller is named before any import: %v", who)
+	}
+
+	out := h.must(http.StatusOK, http.MethodPost, "/v1/people/import", map[string]any{"contacts": []map[string]any{
+		// Written as a person types it; a second number that is not one.
+		{"name": "  Sanjay   Gupta ", "numbers": []string{"090000 12345", "12"}},
+		// Already saved as Amma: the name follows the phone, the group stays.
+		{"name": "Mummy", "numbers": []string{"+91 98765 00011", "+919000099999"}},
+		// Nothing usable.
+		{"name": "No Number", "numbers": []string{}},
+		{"name": "", "numbers": []string{"9000011111"}},
+	}})
+	if out["added"] != float64(1) || out["updated"] != float64(1) || out["skipped"] != float64(2) {
+		t.Fatalf("import = %v", out)
+	}
+
+	if scope := h.get("/v1/people")["scope"]; scope != "all" {
+		t.Errorf("after an import People says Saathi can see %v, want all", scope)
+	}
+	// The past call now carries the name.
+	if who := h.list("/v1/calls")[0]["callerName"]; who != "Sanjay Gupta" {
+		t.Errorf("past call is shown as %v, want the imported name", who)
+	}
+	// A new call from the number is known, and one from Mummy's new number too.
+	_, start := h.do("agent", http.MethodPost, "/internal/calls", map[string]any{"from": "+919000099999"})
+	if caller, _ := start["caller"].(map[string]any); caller["name"] != "Mummy" || caller["known"] != true {
+		t.Errorf("a call from the new number: %v", start)
+	}
+	people := h.get("/v1/people")
+	mummy := personNamed(t, people, "Mummy")
+	if mummy["numberCount"] != float64(3) || mummy["group"] != "family" {
+		t.Errorf("Mummy = %v, want her group and priority kept and three numbers", mummy)
+	}
+
+	// The same import again changes nothing.
+	again := h.must(http.StatusOK, http.MethodPost, "/v1/people/import", map[string]any{"contacts": []map[string]any{
+		{"name": "Sanjay Gupta", "numbers": []string{"+919000012345"}},
+		{"name": "Mummy", "numbers": []string{"+919876500011"}},
+	}})
+	if again["added"] != float64(0) || again["updated"] != float64(0) {
+		t.Errorf("a repeated import = %v", again)
+	}
+	h.must(http.StatusBadRequest, http.MethodPost, "/v1/people/import", map[string]any{"contacts": []any{}})
+}

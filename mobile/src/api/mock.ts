@@ -493,6 +493,15 @@ export function createMockClient(
         p.id === personId ? {...p, group} : p,
       );
     },
+    async importContacts(contacts) {
+      await wait();
+      people.groups = people.groups.map(g =>
+        g.key === 'everyone_else'
+          ? {...g, count: g.count + contacts.length}
+          : g,
+      );
+      return {added: contacts.length, updated: 0, skipped: 0};
+    },
     async blockPerson(personId) {
       people.priority = people.priority.filter(p => p.id !== personId);
       people.blockedCount += 1;

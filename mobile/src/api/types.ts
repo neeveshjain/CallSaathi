@@ -378,6 +378,18 @@ export type PeopleData = {
   blockedCount: number;
 };
 
+/** One person from the phone's address book: a name and numbers only. */
+export type PhoneContact = {name: string; numbers: string[]};
+
+export type ImportResult = {
+  /** People who were not saved before. */
+  added: number;
+  /** People already saved whose name or numbers changed. */
+  updated: number;
+  /** Rows with no usable name or number. */
+  skipped: number;
+};
+
 export type BlockedNumber = {
   id: string;
   number: string;
@@ -450,6 +462,8 @@ export interface ApiClient {
   restorePriority(personId: string): Promise<void>;
   setPersonGroup(personId: string, group: GroupKey): Promise<void>;
   blockPerson(personId: string): Promise<void>;
+  /** Saves people from the phone's address book, so callers are named. */
+  importContacts(contacts: PhoneContact[]): Promise<ImportResult>;
 
   getBlocked(): Promise<BlockedNumber[]>;
   unblockNumber(blockId: string): Promise<void>;

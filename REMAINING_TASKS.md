@@ -15,7 +15,6 @@ What is not built or not finished, as of 29 November 2026. Decisions already tak
 
 - [ ] **Android one-tap forwarding and call screening.** Forwarding is done by hand, one code at a time, on both platforms.
 - [ ] **Reading the phone's SIMs.** The SIM picker is left out of setup because the app cannot read them.
-- [ ] **Importing contacts.** People holds only the four seeded demo contacts.
 - [ ] **Real permission dialogs.** "Allow" in setup grants without asking the system.
 - [ ] **Showing who is calling and why before the phone rings** on a put-through call (P-34 exists as a screen only).
 
@@ -32,6 +31,7 @@ What is not built or not finished, as of 29 November 2026. Decisions already tak
 ## Built, not yet tried on a real phone or call
 
 - [ ] Recordings played in the app
+- [ ] Importing the phone's contacts from People (built with `expo-contacts`; not yet run on a phone). Setup's "Share my contacts" step still does not import
 - [ ] Do Not Disturb
 - [ ] The voice overlay (speak or type an instruction, read-back, confirm)
 - [ ] "Did I say your name right?" speaking the name

@@ -28,3 +28,33 @@ jest.mock('expo-audio', () => {
 jest.mock('expo-clipboard', () => ({
   setStringAsync: jest.fn(() => Promise.resolve(true)),
 }));
+
+// The phone's address book: allowed, with three rows, one unusable.
+jest.mock('expo-contacts', () => ({
+  ContactField: {
+    GIVEN_NAME: 'givenName',
+    FAMILY_NAME: 'familyName',
+    FULL_NAME: 'fullName',
+    COMPANY: 'company',
+    PHONES: 'phones',
+  },
+  getPermissionsAsync: jest.fn(async () => ({
+    granted: false,
+    canAskAgain: true,
+  })),
+  requestPermissionsAsync: jest.fn(async () => ({
+    granted: true,
+    canAskAgain: true,
+  })),
+  Contact: {
+    getAllDetails: jest.fn(async () => [
+      {
+        givenName: 'Sanjay',
+        familyName: 'Gupta',
+        phones: [{number: '+91 90000 12345'}, {number: '+91 90000 12345'}],
+      },
+      {company: 'City Couriers', phones: [{number: '020 4000 1234'}]},
+      {givenName: 'No Number', phones: []},
+    ]),
+  },
+}));

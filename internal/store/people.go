@@ -315,3 +315,95 @@ func (s *Store) LookupCaller(ctx context.Context, msisdn string, now time.Time) 
 	}
 	return caller, contact, nil
 }
+
+// ImportContact is one person from the phone's address book. Numbers are
+// already in E.164 form.
+type ImportContact struct {
+	Name    string
+	Numbers []string
+}
+
+// ImportContacts saves people from the phone's address book. A person is
+// matched to one already saved by any shared number: then their name is
+// brought up to date and new numbers are added, and what the user set for
+// them here (group, priority) is kept. Nobody is ever removed. Past calls
+// from an imported number are linked to the person, so the call list shows
+// their name. It reports how many people were added and how many changed.
+func (s *Store) ImportContacts(ctx context.Context, people []ImportContact) (added, updated int, err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var userID string
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM user LIMIT 1`).Scan(&userID); err != nil {
+		return 0, 0, found(err)
+	}
+	// Who owns each saved number.
+	owner := map[string]string{}
+	rows, err := tx.QueryContext(ctx, `SELECT msisdn, contact_id FROM contact_number`)
+	if err != nil {
+		return 0, 0, err
+	}
+	for rows.Next() {
+		var n, c string
+		if err := rows.Scan(&n, &c); err != nil {
+			_ = rows.Close()
+			return 0, 0, err
+		}
+		owner[n] = c
+	}
+	if err := rows.Close(); err != nil {
+		return 0, 0, err
+	}
+
+	for _, p := range people {
+		contactID := ""
+		for _, n := range p.Numbers {
+			if c, ok := owner[n]; ok {
+				contactID = c
+				break
+			}
+		}
+		isNew, changed := contactID == "", false
+		if isNew {
+			contactID = id.New()
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO contact (id, user_id, name) VALUES (?, ?, ?)`, contactID, userID, p.Name); err != nil {
+				return 0, 0, err
+			}
+			added++
+		} else {
+			res, err := tx.ExecContext(ctx,
+				`UPDATE contact SET name = ? WHERE id = ? AND name <> ?`, p.Name, contactID, p.Name)
+			if err != nil {
+				return 0, 0, err
+			}
+			if n, _ := res.RowsAffected(); n > 0 {
+				changed = true
+			}
+		}
+		for _, n := range p.Numbers {
+			if _, taken := owner[n]; taken {
+				// Already saved, for this person or another: left as it is.
+				continue
+			}
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO contact_number (contact_id, msisdn) VALUES (?, ?)`, contactID, n); err != nil {
+				return 0, 0, err
+			}
+			owner[n] = contactID
+			changed = true
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE call SET contact_id = ? WHERE contact_id IS NULL AND caller_msisdn_hash = ?`,
+				contactID, s.Hash(n)); err != nil {
+				return 0, 0, err
+			}
+		}
+		if changed && !isNew {
+			updated++
+		}
+	}
+	return added, updated, tx.Commit()
+}

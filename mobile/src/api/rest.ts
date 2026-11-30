@@ -10,6 +10,7 @@ import {
   KnowledgeData,
   OnboardingApi,
   Outcome,
+  ImportResult,
   PeopleData,
   PutThrough,
   Reminder,
@@ -126,6 +127,9 @@ export function restConfigFromEnv(
     ? {baseUrl: env.baseUrl, token: env.token, agentNumber: env.agentNumber}
     : null;
 }
+
+/** How many people one import request carries. */
+const IMPORT_BATCH = 500;
 
 /**
  * The real client. Home, Calls, Rules, People, blocked numbers, Do Not
@@ -373,6 +377,20 @@ export function createRestClient({
       request<void>('PATCH', `/v1/people/${id(personId)}`, {group}),
     blockPerson: personId =>
       request<void>('POST', `/v1/people/${id(personId)}/block`),
+    // Sent in parts, so a large address book stays under the server's
+    // limit on the size of one request.
+    importContacts: async contacts => {
+      const total: ImportResult = {added: 0, updated: 0, skipped: 0};
+      for (let i = 0; i < contacts.length; i += IMPORT_BATCH) {
+        const part = await request<ImportResult>('POST', '/v1/people/import', {
+          contacts: contacts.slice(i, i + IMPORT_BATCH),
+        });
+        total.added += part.added;
+        total.updated += part.updated;
+        total.skipped += part.skipped;
+      }
+      return total;
+    },
 
     getBlocked: () => request<BlockedNumber[]>('GET', '/v1/blocked'),
     unblockNumber: blockId =>

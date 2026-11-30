@@ -77,9 +77,96 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 	for _, k := range append(append([]string{}, groupKeys...), "everyone_else") {
 		groups = append(groups, groupJSON{k, counts[k]})
 	}
+	// What Saathi can see: only the people set up here, or the whole
+	// address book once it has been imported.
+	scope := "priority"
+	if user, err := a.Store.User(ctx); err == nil && strings.Contains(user.Settings, `"`+contactsImportedKey+`":true`) {
+		scope = "all"
+	}
 	httpx.JSON(w, http.StatusOK, map[string]any{
-		"scope": "priority", "priority": priority, "groups": groups, "blockedCount": len(blocks),
+		"scope": scope, "priority": priority, "groups": groups, "blockedCount": len(blocks),
 	})
+}
+
+// contactsImportedKey marks, in the user's stored settings, that the
+// phone's address book has been imported at least once.
+const contactsImportedKey = "contactsImported"
+
+// The most people one import may carry, and the longest name kept.
+const (
+	maxImport     = 5000
+	maxNameLength = 120
+)
+
+// importPeople saves people from the phone's address book, sent by the
+// app after the user allowed it. Only names and numbers are accepted.
+// Numbers are normalised; one that cannot be is left out, and a person
+// with no usable number or no name is skipped.
+func (a *API) importPeople(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Contacts []struct {
+			Name    string   `json:"name"`
+			Numbers []string `json:"numbers"`
+		} `json:"contacts"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	if len(body.Contacts) == 0 || len(body.Contacts) > maxImport {
+		httpx.Error(w, http.StatusBadRequest, "bad_request")
+		return
+	}
+	user, err := a.Store.User(r.Context())
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	var people []store.ImportContact
+	skipped := 0
+	for _, c := range body.Contacts {
+		name := strings.Join(strings.Fields(c.Name), " ")
+		if r := []rune(name); len(r) > maxNameLength {
+			name = string(r[:maxNameLength])
+		}
+		var numbers []string
+		seen := map[string]bool{}
+		for _, raw := range c.Numbers {
+			n, err := phone.Normalize(raw)
+			// The user's own number is not a caller to recognise.
+			if err != nil || seen[n] || n == user.MSISDN || n == user.DID {
+				continue
+			}
+			seen[n] = true
+			numbers = append(numbers, n)
+		}
+		if name == "" || len(numbers) == 0 {
+			skipped++
+			continue
+		}
+		people = append(people, store.ImportContact{Name: name, Numbers: numbers})
+	}
+	added, updated, err := a.Store.ImportContacts(r.Context(), people)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	// Remembered, so People says the whole address book has been shared.
+	stored := map[string]json.RawMessage{}
+	_ = json.Unmarshal([]byte(user.Settings), &stored)
+	if _, done := stored[contactsImportedKey]; !done {
+		stored[contactsImportedKey] = json.RawMessage("true")
+		if settings, err := json.Marshal(stored); err == nil {
+			if err := a.Store.SaveSettings(r.Context(), string(settings), user.Name, user.Language); err != nil {
+				a.fail(w, r, err)
+				return
+			}
+		}
+	}
+	// Counts only: no name or number is logged.
+	if a.Log != nil {
+		a.Log.Info("contacts imported", "added", added, "updated", updated, "skipped", skipped)
+	}
+	httpx.JSON(w, http.StatusOK, map[string]int{"added": added, "updated": updated, "skipped": skipped})
 }
 
 // patchPerson changes whether a person always rings, or which group they

@@ -9,7 +9,6 @@ import {
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useApi} from '../../api/ApiProvider';
-import {useAudioToggle} from '../../components/AudioProvider';
 import {HomeData} from '../../api/types';
 import {Button} from '../../components/Button';
 import {DigestCard} from '../../components/DigestCard';
@@ -101,16 +100,6 @@ export function HomeScreen({
   const api = useApi();
   const {state, reload, refresh, play, answerReminder} = useHome(refreshToken);
   const notify = useUndoBar();
-  const toggleAudio = useAudioToggle();
-  // Where the digest can be spoken it is; either way it is marked as heard.
-  const playDigest = (id: string) => {
-    const digests = state.phase === 'ready' ? state.data.digests : [];
-    const audio = digests.find(d => d.id === id)?.audio;
-    if (audio !== undefined) {
-      toggleAudio(`digest-${id}`, audio);
-    }
-    play(id);
-  };
   const [quietOpen, setQuietOpen] = useState(false);
   const [endOpen, setEndOpen] = useState(false);
   const [earlierOpen, setEarlierOpen] = useState(false);
@@ -198,12 +187,51 @@ export function HomeScreen({
       />
     ) : null;
 
+  // One card for both: what is being shown is invented, and what is off
+  // because the server has no key for it.
+  const keys = data.keysNotSet ?? [];
+  const keysNotice =
+    data.demo || keys.length > 0 ? (
+      <View
+        testID="keys-not-set"
+        style={{
+          padding: metrics.cardPadding,
+          borderRadius: metrics.radiusCard,
+          marginBottom: metrics.cardGap,
+          backgroundColor: colors.attentionWash,
+        }}>
+        {data.demo ? (
+          <>
+            <Text testID="demo-notice" variant="body" weight="500">
+              {strings.home.demoTitle}
+            </Text>
+            <Text variant="caption" color="inkMuted" style={styles.keysBody}>
+              {strings.home.demoBody}
+            </Text>
+          </>
+        ) : null}
+        {keys.length > 0 ? (
+          <>
+            <Text
+              variant="body"
+              weight="500"
+              style={data.demo ? styles.keysNext : undefined}>
+              {strings.home.keysNotSet(keys.join(', '))}
+            </Text>
+            <Text variant="caption" color="inkMuted" style={styles.keysBody}>
+              {strings.home.keysNotSetBody}
+            </Text>
+          </>
+        ) : null}
+      </View>
+    ) : null;
+
   const digestBlock = latest ? (
     <View>
       <Text variant="label" color="inkMuted" tabular style={styles.time}>
         {formatTime(latest.at)}
       </Text>
-      <DigestCard digest={latest} onPlay={playDigest} chip={chip} />
+      <DigestCard digest={latest} onPlay={play} chip={chip} />
       {earlier.length > 0 ? (
         <View>
           <Pressable
@@ -228,7 +256,7 @@ export function HomeScreen({
                     style={styles.time}>
                     {formatTime(d.at)}
                   </Text>
-                  <DigestCard digest={d} onPlay={playDigest} />
+                  <DigestCard digest={d} onPlay={play} />
                 </View>
               ))
             : null}
@@ -323,6 +351,7 @@ export function HomeScreen({
             <View style={[styles.top, {minHeight: height}]}>
               {repair}
               <View style={{height: metrics.cardGap}} />
+              {keysNotice}
               {familyCard}
               {digestBlock}
             </View>
@@ -331,6 +360,7 @@ export function HomeScreen({
         ) : (
           <>
             <View style={[styles.top, styles.flex]}>
+              {keysNotice}
               {familyCard}
               {digestBlock}
             </View>
@@ -371,6 +401,8 @@ const styles = StyleSheet.create({
   root: {flex: 1},
   flex: {flex: 1},
   scroll: {flexGrow: 1},
+  keysBody: {marginTop: 4},
+  keysNext: {marginTop: 12},
   top: {paddingTop: 24},
   time: {marginBottom: 8},
   disclosure: {flexDirection: 'row', alignItems: 'center'},

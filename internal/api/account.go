@@ -479,6 +479,18 @@ func (a *API) settings(w http.ResponseWriter, r *http.Request) {
 var writableSettings = []string{
 	"userName", "language", "callerLanguages", "voiceId",
 	"audioRetention", "transcriptRetention", "choices", "rhythm", "paused",
+	// How the name is said aloud, when its spelling is said wrongly.
+	"spokenName",
+}
+
+// spokenName is how the agent should say the user's name: the spelling
+// "the way it sounds" when the user gave one, otherwise the name itself.
+func spokenName(user store.User) string {
+	settings := settingsOf(user)
+	if spoken, _ := settings["spokenName"].(string); strings.TrimSpace(spoken) != "" {
+		return strings.TrimSpace(spoken)
+	}
+	return user.Name
 }
 
 var languages = map[string]bool{"hi": true, "hinglish": true, "en": true}
@@ -510,6 +522,21 @@ func (a *API) patchSettings(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			name = strings.TrimSpace(v)
+			// A new name makes the old way of saying it wrong.
+			if _, also := patch["spokenName"]; !also {
+				delete(stored, "spokenName")
+			}
+		case "spokenName":
+			var v string
+			if json.Unmarshal(raw, &v) != nil || len(v) > 60 {
+				httpx.Error(w, http.StatusBadRequest, "bad_name")
+				return
+			}
+			if strings.TrimSpace(v) == "" {
+				delete(stored, "spokenName")
+			} else {
+				stored[key] = raw
+			}
 		case "language":
 			var v string
 			if json.Unmarshal(raw, &v) != nil || !languages[v] {

@@ -380,8 +380,11 @@ TOOLS = [
             "properties": {
                 **_CLAIM,
                 "gist": {"type": "string",
-                         "description": "One short line for the owner, in English. Only what the "
-                                        "caller actually said: never invent a name, time or number."},
+                         "description": "One short line the owner will read, in English, written to "
+                                        "them as 'you' and 'your': \"Your grandmother is in hospital; "
+                                        "please call back urgently.\" Do not start with 'Caller said' "
+                                        "and never write 'the owner'. Only what the caller actually "
+                                        "said: never invent a name, time or number."},
                 "caller_name": {"type": "string"},
                 "message": {"type": "string", "description": "The message they left, if any."},
                 "callback_number": {"type": "string",
@@ -428,6 +431,24 @@ def instruction_for(decision: dict | None, user_name: str) -> str:
     if action == "deliver_custom_message" and then in ACTION_GUIDE:
         text += " After that: " + ACTION_GUIDE[then].format(user=user, text="")
     return text
+
+
+def load_generated_secrets(path, environ, names=("AGENT_API_TOKEN", "STREAM_SECRET")) -> list:
+    """With no .env, the Go server makes the secrets it shares with this
+    agent and keeps them in a file beside the database. This reads the ones
+    the environment does not already supply, and returns their names. A
+    value from .env always wins; a missing file changes nothing."""
+    try:
+        lines = Path(path).read_text().splitlines()
+    except OSError:
+        return []
+    loaded = []
+    for line in lines:
+        key, sep, value = line.strip().partition("=")
+        if sep and key in names and value.strip() and not environ.get(key):
+            environ[key] = value.strip()
+            loaded.append(key)
+    return loaded
 
 
 # ---------- one call ----------

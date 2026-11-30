@@ -5,11 +5,13 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -33,9 +35,29 @@ func run(log *slog.Logger) error {
 	if err := config.LoadDotEnv(".env"); err != nil {
 		return err
 	}
+	// Decided first: making the secrets below fills APP_API_TOKEN in.
+	demo := config.DemoMode()
+	// With no .env the server makes the secrets only it needs to know, so
+	// it starts on a fresh clone. Keys for other services are never made up.
+	made, err := config.EnsureSecrets(config.SecretsPath())
+	if err != nil {
+		return err
+	}
 	cfg, err := config.FromEnv()
 	if err != nil {
 		return err
+	}
+	if demo {
+		cfg.DemoData, cfg.DBPath = true, config.DemoDBPath(cfg.DBPath)
+		log.Info("demo mode: showing invented data; add a .env to run on real data", "db", cfg.DBPath)
+	}
+	if len(made) > 0 {
+		log.Info("made new secrets", "names", strings.Join(made, ","), "file", config.SecretsPath())
+		// Saved numbers are stored hashed with HASH_PEPPER. A new one beside
+		// an old database means the .env it was made with has gone.
+		if _, err := os.Stat(cfg.DBPath); err == nil && strings.Contains(strings.Join(made, ","), "HASH_PEPPER") {
+			log.Warn("new HASH_PEPPER with an existing database: saved and blocked numbers will no longer match callers; restore the old .env to fix")
+		}
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -58,6 +80,7 @@ func run(log *slog.Logger) error {
 	app := &api.API{
 		Store: db, Log: log, AppToken: cfg.AppAPIToken, AgentToken: cfg.AgentAPIToken,
 		RecordingsDir: cfg.RecordingsDir, PutThrough: cfg.PutThrough,
+		Demo:   cfg.DemoData,
 		Reseed: func(ctx context.Context) error { return seed(ctx, log, db, cfg) },
 	}
 	// A nil pointer inside an interface is not nil, so each service is
@@ -89,9 +112,23 @@ func run(log *slog.Logger) error {
 		}
 	}()
 
+	mount := []func(*http.ServeMux){app.Mount}
+	if cfg.WebDir != "" {
+		if _, err := os.Stat(filepath.Join(cfg.WebDir, "index.html")); err != nil {
+			return fmt.Errorf("WEB_DIR has no index.html: %s", cfg.WebDir)
+		}
+		// The page is told where its API is and which token to send. A
+		// browser build cannot hold these: it is made before they exist.
+		web := map[string]string{"apiUrl": "/", "apiToken": cfg.AppAPIToken, "agentNumber": cfg.AgentNumber}
+		// Every API route is more specific than "/", so this takes only
+		// what nothing else claims.
+		mount = append(mount, func(mux *http.ServeMux) { mux.Handle("GET /", httpx.Web(cfg.WebDir, web)) })
+		log.Info("serving the app for browsers", "dir", cfg.WebDir)
+	}
+
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           httpx.NewRouter(httpx.Deps{Log: log, Mount: []func(*http.ServeMux){app.Mount}}),
+		Handler:           httpx.NewRouter(httpx.Deps{Log: log, Mount: mount}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -118,8 +155,8 @@ func run(log *slog.Logger) error {
 // seed creates the one demo user the first time the binary runs.
 func seed(ctx context.Context, log *slog.Logger, db *store.Store, cfg config.Config) error {
 	if cfg.AgentNumber == "" {
-		log.Warn("not seeding: set EXOTEL_NUMBER in .env")
-		return nil
+		// The app still runs; only the forwarding codes in setup need it.
+		log.Warn("EXOTEL_NUMBER is not set: setup cannot show the number to forward calls to")
 	}
 	data, err := store.ReadSeed(cfg.SeedPath)
 	if err != nil {
@@ -128,13 +165,33 @@ func seed(ctx context.Context, log *slog.Logger, db *store.Store, cfg config.Con
 	// Neither the user's name nor their number is configured here. The
 	// app sends both: the number from the verify step, the name from "What
 	// should callers call you?". Until then the agent names nobody.
-	data.User.Name = ""
+	if !cfg.DemoData {
+		data.User.Name = ""
+	}
 	seeded, err := db.SeedIfEmpty(ctx, data, "", cfg.AgentNumber, time.Now())
 	if err != nil {
 		return err
 	}
-	if seeded {
-		log.Info("seeded the demo user")
+	if !seeded {
+		if cfg.DemoData {
+			// A demo started on an earlier day: give Home today's calls.
+			added, err := refreshDemo(ctx, db, time.Now())
+			if err != nil {
+				return err
+			}
+			if added {
+				log.Info("added demo calls for today")
+			}
+		}
+		return nil
+	}
+	log.Info("seeded the demo user")
+	if cfg.DemoData {
+		// The demo keeps the seed file's invented name and adds calls.
+		if err := seedDemo(ctx, db, time.Now()); err != nil {
+			return err
+		}
+		log.Info("added demo calls")
 	}
 	return nil
 }

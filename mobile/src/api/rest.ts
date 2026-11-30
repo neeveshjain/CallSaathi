@@ -93,9 +93,34 @@ const fromBuild = {
   agentNumber: process.env.EXPO_PUBLIC_AGENT_NUMBER,
 };
 
+type PageSettings = {apiUrl?: string; apiToken?: string; agentNumber?: string};
+
+/**
+ * In a browser the Go server serves the app and hands the page the same
+ * three settings as `window.__CALLSAATHI__` (internal/httpx/web.go), so
+ * one build works with whatever token the server was started with.
+ * Settings from mobile/.env win when both are present.
+ */
+export function restSettings(
+  page: PageSettings | undefined = (
+    globalThis as {__CALLSAATHI__?: PageSettings}
+  ).__CALLSAATHI__,
+  build: typeof fromBuild = fromBuild,
+): {baseUrl?: string; token?: string; agentNumber?: string} {
+  return {
+    baseUrl: build.baseUrl || page?.apiUrl,
+    token: build.token || page?.apiToken,
+    agentNumber: build.agentNumber || page?.agentNumber,
+  };
+}
+
 /** Returns null when the app should run on mock data. */
 export function restConfigFromEnv(
-  env: {baseUrl?: string; token?: string; agentNumber?: string} = fromBuild,
+  env: {
+    baseUrl?: string;
+    token?: string;
+    agentNumber?: string;
+  } = restSettings(),
 ): {baseUrl: string; token: string; agentNumber?: string} | null {
   return env.baseUrl && env.token
     ? {baseUrl: env.baseUrl, token: env.token, agentNumber: env.agentNumber}
@@ -236,7 +261,25 @@ export function createRestClient({
     },
     setLanguage: code =>
       request<void>('PATCH', '/v1/settings', {language: code}),
-    setName: name => request<void>('PATCH', '/v1/settings', {userName: name}),
+    setName: (name, soundsLike) =>
+      request<void>('PATCH', '/v1/settings', {
+        userName: name,
+        spokenName: soundsLike ?? '',
+      }),
+    // The agent really saying the name, as callers will hear it; or, with
+    // no name, a short sample of one voice.
+    namePreview(text, voiceId) {
+      const said = text?.trim()
+        ? `Hello, I’m ${text.trim()}’s AI assistant.`
+        : 'Hello, I’m your AI assistant.';
+      const voice = voiceId
+        ? `&voice=${voiceId.includes('vikram') ? 'man' : 'woman'}`
+        : '';
+      return {
+        uri: `${root}/v1/voice/speak?text=${id(said)}${voice}`,
+        headers: auth,
+      };
+    },
     async complete() {
       await request<void>('PUT', '/v1/setup', {done: true});
     },

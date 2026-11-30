@@ -263,6 +263,19 @@ func TestHomeHasNoDigestWhenNothingHappened(t *testing.T) {
 	if home["status"].(map[string]any)["kind"] != "answering" {
 		t.Errorf("unexpected status: %+v", home["status"])
 	}
+	// Real data is not marked as a demo; invented data is.
+	if home["demo"] != nil {
+		t.Errorf("real data marked as demo")
+	}
+	h.api.Demo = true
+	if _, demo := h.do("app", http.MethodGet, "/v1/home", nil); demo["demo"] != true {
+		t.Errorf("demo data not marked: %v", demo["demo"])
+	}
+	// With no AI services attached, Home names the keys that are not set.
+	keys, _ := home["keysNotSet"].([]any)
+	if len(keys) != 2 || keys[0] != "OPENAI_API_KEY" || keys[1] != "DEEPGRAM_API_KEY" {
+		t.Errorf("keysNotSet = %v", home["keysNotSet"])
+	}
 }
 
 func TestAScamCallIsBlockedAndShownWithItsClaim(t *testing.T) {

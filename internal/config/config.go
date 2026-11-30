@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/neeveshjain/CallSaathi/internal/phone"
@@ -54,6 +55,32 @@ type Config struct {
 	OpenAITextModel string
 	OpenAISpeech    string
 	DeepgramKey     string
+	// WebDir is the browser build of the app (`expo export --platform
+	// web`). When set, the server serves it at /, next to the API.
+	WebDir string
+	// DemoData is demo mode: the server runs on its own database file,
+	// filled with invented calls, and skips setup. See DemoMode.
+	DemoData bool
+}
+
+// DemoMode reports whether the server should show invented data. It does
+// when nobody has configured it: no APP_API_TOKEN, which is what a missing
+// .env looks like. DEMO_DATA=on or DEMO_DATA=off settles it either way.
+// Call it before EnsureSecrets, which fills APP_API_TOKEN in.
+func DemoMode() bool {
+	switch get("DEMO_DATA", "") {
+	case "on":
+		return true
+	case "off":
+		return false
+	}
+	return get("APP_API_TOKEN", "") == ""
+}
+
+// DemoDBPath is the database demo mode uses: a file of its own beside
+// the real one, so invented rows never mix with a user's data.
+func DemoDBPath(real string) string {
+	return filepath.Join(filepath.Dir(real), "demo.db")
 }
 
 // LoadDotEnv sets variables from a KEY=VALUE file without overriding ones
@@ -118,6 +145,7 @@ func FromEnv() (Config, error) {
 		OpenAITextModel:  get("OPENAI_TEXT_MODEL", ""),
 		OpenAISpeech:     get("OPENAI_SPEECH_MODEL", ""),
 		DeepgramKey:      get("DEEPGRAM_API_KEY", ""),
+		WebDir:           get("WEB_DIR", ""),
 	}
 	// Numbers may be typed the way they are dialled (02048565367).
 	for _, n := range []struct {

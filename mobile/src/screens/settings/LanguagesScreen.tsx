@@ -35,7 +35,10 @@ function VoiceRow({
 }) {
   const {colors, metrics} = useTheme();
   const api = useApi();
-  const sample = usePlayback(`voice-${voice.id}`, api.onboarding.namePreview());
+  const sample = usePlayback(
+    `voice-${voice.id}`,
+    api.onboarding.namePreview(undefined, voice.id),
+  );
   const label = s.voiceRow(voice.name, voice.description);
   return (
     <Pressable

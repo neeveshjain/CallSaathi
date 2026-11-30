@@ -1,0 +1,86 @@
+# CallSaathi with one command:
+#
+#   docker compose up --build
+#
+# then open http://localhost:3000 for the app.
+#
+# With no .env file it starts in demo mode: invented calls, people and
+# reminders to look around in, and "Key not set" for what needs a key.
+# With a .env (copy .env.example and fill it in) it runs the real app on
+# its own, separate database. Needs Docker Compose 2.24 or newer.
+
+name: callsaathi
+
+services:
+  # The Go server: rules, storage, the app's API, and the app itself
+  # built for a browser, all on port 3000.
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # These describe the container, so they win over anything in .env.
+      ADDR: ":3000"
+      DB_PATH: /data/saathi.db
+      RECORDINGS_DIR: /data/recordings
+      SEED_PATH: /app/seed/demo.json
+      WEB_DIR: /app/web
+      # The number calls are forwarded to. Not a secret; shown in the app.
+      EXOTEL_NUMBER: ${EXOTEL_NUMBER:-02048565367}
+      # Left empty, the server decides: with no .env it runs in demo mode
+      # (invented data, in its own database file); with a .env that sets
+      # APP_API_TOKEN it runs the real app. "on" or "off" forces either.
+      DEMO_DATA: ${DEMO_DATA:-}
+    ports:
+      - "${PORT:-3000}:3000"
+    volumes:
+      - data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
+  # The voice agent that answers phone calls. Without OPENAI_API_KEY it
+  # still starts, refuses calls and says the key is not set.
+  agent:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      AGENT_PORT: "7860"
+      SAATHI_API_URL: http://server:3000
+      RECORDINGS_DIR: /data/recordings
+    ports:
+      - "${AGENT_PORT:-7860}:7860"
+    volumes:
+      - data:/data
+    depends_on:
+      server:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Only for real phone calls: a public address for Exotel to reach the
+  # agent. Not started by default, because it opens the agent to the
+  # internet. Start it with:  docker compose --profile calls up --build
+  # and give Exotel the address it prints, as wss://<host>/ws.
+  tunnel:
+    profiles: ["calls"]
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate --url http://agent:7860
+    depends_on:
+      - agent
+    restart: unless-stopped
+
+volumes:
+  # The database, recordings and generated secrets. `docker compose down -v`
+  # removes it and the next start is a fresh one.
+  data:

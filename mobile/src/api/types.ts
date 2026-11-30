@@ -22,6 +22,20 @@ export type Digest = {
   badge?: 'quiet' | 'held' | 'on_demand';
   /** The digest spoken aloud, where speech is available. */
   audio?: AudioRef;
+  /**
+   * The same digest one call at a time, newest first. When present the
+   * card shows each call as its own entry with its time.
+   */
+  calls?: DigestCall[];
+};
+
+export type DigestCall = {
+  id: string;
+  at: string;
+  /** A saved name, the name the caller gave, or a masked number. */
+  who: string;
+  text: string;
+  tone?: 'scam' | 'declined';
 };
 
 export type HomeData = {
@@ -40,6 +54,12 @@ export type HomeData = {
   quiet?: {until: string};
   /** First names of priority contacts, who ring in every mode. */
   priorityNames: string[];
+  /** Server settings that are not set, each of which switches a feature
+   *  off (for example OPENAI_API_KEY). Absent when all are set. */
+  keysNotSet?: string[];
+  /** True when every call and person shown is invented: the server was
+   *  started with no configuration, to be looked around in. */
+  demo?: boolean;
   /** Guardian accounts only: the linked parent, pinned under the state line. */
   family?: FamilySummary;
 };
@@ -616,9 +636,17 @@ export interface OnboardingApi {
   placeTestCall(
     operator: Operator,
   ): Promise<'success' | 'no_forward' | 'timeout'>;
-  setName(name: string): Promise<void>;
-  /** Audio of the agent saying the user's name (SET-11). */
-  namePreview(): AudioRef;
+  /**
+   * Saves the name callers hear. `soundsLike` is the name typed the way
+   * it sounds, when the agent said the spelling wrongly.
+   */
+  setName(name: string, soundsLike?: string): Promise<void>;
+  /**
+   * Audio of the agent saying the user's name (SET-11): pass the name, or
+   * how it sounds. With no text it is a short sample of a voice, and
+   * `voiceId` picks which voice.
+   */
+  namePreview(text?: string, voiceId?: string): AudioRef;
   /** The greeting callers will hear, and its audio (US-ONB-10). */
   greeting(name: string): {text: string; audio: AudioRef; durationSec: number};
   complete(): Promise<void>;

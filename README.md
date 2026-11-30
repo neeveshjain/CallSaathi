@@ -28,6 +28,26 @@ Everything that defines the product lives in [`specs/`](./specs/):
 
 ![IMG](./assets/feature_banner.png)
 
+## Start it with one command (Docker)
+
+```sh
+docker compose up --build
+```
+
+Then open **http://localhost:3000**. That is the app, built for a browser and served by the Go server next to its API. Narrow the window to phone width for the intended layout.
+
+- **No `.env` file and no API keys are needed.** With no `.env` the server starts in **demo mode**: invented calls (today's and earlier), people, reminders, blocked numbers and things Saathi knows, so every screen has something to show. Home says "Demo data". It is the real backend on invented rows, so corrections, rules, blocking, Do Not Disturb and export all work and are saved.
+- **With a `.env`, it is the real app.** Copy `.env.example` to `.env`, fill it in and run the command again. The server then uses its own, separate database (`saathi.db`, not `demo.db`), starts empty, and begins at setup. Remove the `.env` and the demo is back as you left it. `DEMO_DATA=on` or `DEMO_DATA=off` forces either mode.
+- **Secrets.** The four the server and agent share are made at random by the server on its first start and kept beside the database (`secrets.env`). The same is true of `make dev`, which also starts in demo mode with no `.env`.
+- **What needs a key:** speaking or typing an instruction to Saathi, spoken summaries and the scam check need `OPENAI_API_KEY`; the microphone needs `DEEPGRAM_API_KEY`. Answering real phone calls needs `OPENAI_API_KEY` and an Exotel number. Home says "Key not set" for whichever is missing.
+- **Ports:** `3000` is the app and its API; `7860` is the voice agent. To use others: `PORT=8080 AGENT_PORT=8081 docker compose up --build`.
+- **Real phone calls:** `docker compose --profile calls up --build` also starts a Cloudflare tunnel and prints a public address; give it to Exotel as `wss://<host>/ws`. It is not started by default because it opens the agent to the internet.
+- **Start again from nothing:** `docker compose down -v` removes the volume with the database, recordings and generated secrets.
+
+The page is handed the app's API token so it can call the API, so anyone who can open port 3000 can use the app. That is right for a demo on one machine and wrong for a public address. Needs Docker Compose 2.24 or newer.
+
+The rest of this README is for working on the code without Docker, with the app on a phone.
+
 ## Running the whole thing
 
 Four terminals, from the repo root:

@@ -1,5 +1,9 @@
 import {createMockClient} from '../src/api/mock';
-import {createRestClient, restConfigFromEnv} from '../src/api/rest';
+import {
+  createRestClient,
+  restConfigFromEnv,
+  restSettings,
+} from '../src/api/rest';
 
 type Call = {
   url: string;
@@ -273,7 +277,7 @@ describe('REST client', () => {
     await api.onboarding.setLanguage('hi');
     await api.onboarding.complete();
     expect(calls.slice(1).map(c => c.body)).toEqual([
-      '{"userName":"Neevesh"}',
+      '{"userName":"Neevesh","spokenName":""}',
       '{"language":"hi"}',
       '{"done":true}',
     ]);
@@ -291,6 +295,33 @@ describe('REST client', () => {
     expect(calls[0].body).toBe('{"number":"+919876543210"}');
   });
 
+  it('takes its settings from the page a browser was served, unless mobile/.env has them', () => {
+    const page = {apiUrl: '/', apiToken: 'from-page', agentNumber: '020'};
+    const none = {baseUrl: undefined, token: undefined, agentNumber: undefined};
+    expect(restSettings(page, none)).toEqual({
+      baseUrl: '/',
+      token: 'from-page',
+      agentNumber: '020',
+    });
+    expect(restConfigFromEnv(restSettings(page, none))?.baseUrl).toBe('/');
+    expect(
+      restSettings(page, {baseUrl: 'http://x', token: 't', agentNumber: '1'}),
+    ).toEqual({baseUrl: 'http://x', token: 't', agentNumber: '1'});
+    expect(restConfigFromEnv(restSettings(undefined, none))).toBeNull();
+  });
+
+  it('asks the server it was served from when the address is "/"', async () => {
+    const f = fakeFetch({'GET /v1/calls': {json: []}});
+    const api = createRestClient({
+      baseUrl: '/',
+      token: 't',
+      fallback: createMockClient('firstRun', 0),
+      fetchImpl: f.impl,
+    });
+    await api.getCalls();
+    expect(f.calls[0].url).toBe('/v1/calls');
+  });
+
   it('the greeting uses the name from the app, and names nobody without one', async () => {
     const {api} = client({});
     expect(api.onboarding.greeting('Neevesh').text).toContain(
@@ -302,6 +333,20 @@ describe('REST client', () => {
     expect(unnamed.audio).toMatchObject({
       headers: {Authorization: 'Bearer app-secret'},
     });
+  });
+
+  it('the name preview is the agent really saying the name, and a voice can be sampled', async () => {
+    const {api, calls} = client({[`PATCH ${base}/v1/settings`]: {status: 204}});
+    expect(api.onboarding.namePreview('Nee-vaysh')).toEqual({
+      uri: `${base}/v1/voice/speak?text=${encodeURIComponent('Hello, I’m Nee-vaysh’s AI assistant.')}`,
+      headers: {Authorization: 'Bearer app-secret'},
+    });
+    const sample = api.onboarding.namePreview(undefined, 'hi-vikram');
+    expect(sample).toMatchObject({uri: expect.stringMatching(/&voice=man$/)});
+    await api.onboarding.setName('Neevesh', 'Nee-vaysh');
+    expect(calls[0].body).toBe(
+      '{"userName":"Neevesh","spokenName":"Nee-vaysh"}',
+    );
   });
 
   it('says a call is being put through, and passes the answer on', async () => {

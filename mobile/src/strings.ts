@@ -19,6 +19,14 @@ export const strings = {
     outage: 'Your calls are going to voicemail. I’ll tell you when I’m back.',
   },
   home: {
+    // Not in the specs: said when the server runs with no configuration.
+    demoTitle: 'Demo data',
+    demoBody:
+      'These calls, people and reminders are invented so you can look around. Everything you change is saved. Add a .env file and start again to run the real app.',
+    // Not in the specs: said when the server runs without its AI keys.
+    keysNotSet: (keys: string) => `Key not set: ${keys}`,
+    keysNotSetBody:
+      'Speaking to Saathi, spoken summaries and answering live calls are off until the server has it. Everything else works.',
     emptyLine1: 'Nothing yet today.',
     emptyLine2: 'I’ll tell you when someone calls.',
     tryDemo: 'Try the demo call',

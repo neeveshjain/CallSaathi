@@ -35,6 +35,8 @@ type API struct {
 	RecordingsDir string
 	// PutThrough allows a call to be handed to the user's handset.
 	PutThrough bool
+	// Demo is true when the data is invented; the app says so on Home.
+	Demo bool
 	// Reseed recreates the demo user after the account is deleted.
 	Reseed func(ctx context.Context) error
 
@@ -45,8 +47,9 @@ type API struct {
 	Interpreter ai.Interpreter
 	Guard       ai.Guard
 
-	voice voiceState
-	guard guardState
+	voice  voiceState
+	guard  guardState
+	speech speechCache
 }
 
 // Mount adds every route to the mux.

@@ -585,6 +585,21 @@ class RecordingAndPutThroughTest(unittest.TestCase):
         self.assertNotIn("recorded line", opening)
 
 
+class GeneratedSecretsTest(unittest.TestCase):
+    def test_reads_what_the_environment_lacks_and_nothing_else(self):
+        import tempfile
+        from call_logic import load_generated_secrets
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "secrets.env"
+            path.write_text("# made by the server\nAPP_API_TOKEN=app\nAGENT_API_TOKEN=agent\n"
+                            "HASH_PEPPER=pepper\nSTREAM_SECRET=stream\n")
+            env = {"STREAM_SECRET": "from-dot-env", "AGENT_API_TOKEN": ""}
+            self.assertEqual(load_generated_secrets(path, env), ["AGENT_API_TOKEN"])
+            # Only the agent's own two; a value already supplied is kept.
+            self.assertEqual(env, {"STREAM_SECRET": "from-dot-env", "AGENT_API_TOKEN": "agent"})
+            self.assertEqual(load_generated_secrets(Path(d) / "missing.env", env), [])
+
+
 class SaathiAPITest(unittest.TestCase):
     def test_an_unreachable_server_is_none_not_an_error(self):
         api = SaathiAPI("http://127.0.0.1:9", "token", timeout=0.3)

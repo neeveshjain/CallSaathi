@@ -39,6 +39,24 @@ export function permissionOf(step: OnboardingStep): PermissionKind | null {
 /** Steps with no way back: nothing before them can be usefully redone. */
 const noBack: OnboardingStep[] = ['promise', 'language', 'test', 'done'];
 
+/**
+ * Steps that must be done: the promise, the user's number and language,
+ * consent to what the agent does, and the last screen. Every other step
+ * waits on something the user may not have to hand (a second phone, a
+ * quiet room, a carrier code that works), so it can be passed by (D-104).
+ */
+const noSkip: OnboardingStep[] = [
+  'promise',
+  'verify',
+  'language',
+  'consent',
+  'done',
+];
+
+export function canSkip(step: OnboardingStep): boolean {
+  return !noSkip.includes(step);
+}
+
 export function canGoBack(step: OnboardingStep): boolean {
   return !noBack.includes(step);
 }

@@ -26,8 +26,9 @@ type TestProps = {
 };
 
 /**
- * The test call (P-09). It starts by itself and has no Skip on any frame:
- * setup cannot finish without a call that actually reached the agent.
+ * The test call (P-09). It starts by itself and has no button of its own
+ * to pass it by. The setup flow puts "Skip" in the top bar of this and
+ * the other steps that wait on something (D-104).
  */
 export function TestCallStep({operator, onPassed, onByHand}: TestProps) {
   const api = useApi();

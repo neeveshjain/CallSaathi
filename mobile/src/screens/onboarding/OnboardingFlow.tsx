@@ -13,7 +13,7 @@ import {
   TeachStep,
   TestCallStep,
 } from './FinishSteps';
-import {canGoBack, permissionOf, stepsFor} from './flow';
+import {canGoBack, canSkip, permissionOf, stepsFor} from './flow';
 import {
   ForwardingState,
   ForwardingStep,
@@ -22,7 +22,7 @@ import {
 import {GuidedForwardingStep} from './GuidedForwardingStep';
 import {PromiseStep} from './PromiseStep';
 import {ConsentStep, LanguageStep, PermissionStep, SimStep} from './SetupSteps';
-import {StepBanner} from './StepLayout';
+import {StepBanner, StepSkip} from './StepLayout';
 import {VerifyStep} from './VerifyStep';
 
 type Props = {
@@ -238,7 +238,13 @@ export function OnboardingFlow({onDone}: Props) {
     }
   }
 
-  return <StepBanner.Provider value={banner}>{screen}</StepBanner.Provider>;
+  return (
+    <StepBanner.Provider value={banner}>
+      <StepSkip.Provider value={canSkip(step) ? next : null}>
+        {screen}
+      </StepSkip.Provider>
+    </StepBanner.Provider>
+  );
 }
 
 const styles = StyleSheet.create({

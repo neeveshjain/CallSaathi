@@ -585,6 +585,8 @@ export const strings = {
       body: 'I’m answering your calls. I’ll tell you when someone rings.',
       home: 'Go to Home',
     },
+    // Not in the specs: passes by a step that waits on something.
+    skip: 'Skip',
     resume: (where: string) => `You stopped at ${where}. Carry on?`,
     // Only "call forwarding" is given in P-13.
     stepName: {

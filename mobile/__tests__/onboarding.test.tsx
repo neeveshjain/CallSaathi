@@ -7,10 +7,12 @@ import {createMockClient} from '../src/api/mock';
 import {createMockOnboarding} from '../src/api/mockOnboarding';
 import {ApiClient, OnboardingApi} from '../src/api/types';
 import {
+  canSkip,
   canGoBack,
   permissionOf,
   stepsFor,
 } from '../src/screens/onboarding/flow';
+import {OnboardingStep} from '../src/api/types';
 import {OnboardingFlow} from '../src/screens/onboarding/OnboardingFlow';
 import {PromiseStep} from '../src/screens/onboarding/PromiseStep';
 import {
@@ -498,6 +500,36 @@ describe('OnboardingFlow, end to end', () => {
     expect(screen.getByText('Turning on call forwarding')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('resume-strip'));
     expect(screen.queryByTestId('resume-strip')).toBeNull();
+  });
+
+  it('steps that wait on something can be skipped, all the way to the end', async () => {
+    const onboarding = createMockOnboarding({
+      delayMs: 0,
+      resumeAt: 'forwarding',
+      sims: [{slot: 1, operator: 'Airtel', last4: '1234'}],
+    });
+    // The test call never arrives: there is no second phone.
+    onboarding.placeTestCall = () => new Promise(() => {});
+    const c = {...createMockClient('onboarding', 0), onboarding};
+    await renderScreen(<OnboardingFlow onDone={jest.fn()} />, c);
+    expect(await screen.findByText('Turning on call forwarding')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('step-skip'));
+    expect(await screen.findByTestId('step-test-calling')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('step-skip'));
+    expect(await screen.findByTestId('step-teach')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('step-skip'));
+    await fireEvent.press(await screen.findByTestId('step-skip')); // name
+    await fireEvent.press(await screen.findByTestId('step-skip')); // demo call
+    expect(await screen.findByText('You’re set up')).toBeTruthy();
+    expect(screen.queryByTestId('step-skip')).toBeNull();
+  });
+
+  it('the steps that must be done have no Skip', () => {
+    for (const step of ['promise', 'verify', 'language', 'consent', 'done']) {
+      expect(canSkip(step as OnboardingStep)).toBe(false);
+    }
+    expect(canSkip('test')).toBe(true);
+    expect(canSkip('teach')).toBe(true);
   });
 
   it('skips the SIM picker on a single-SIM phone', async () => {

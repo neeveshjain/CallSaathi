@@ -10,6 +10,7 @@ import {
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Icon} from '../../components/Icon';
 import {KeyboardDone} from '../../components/KeyboardDone';
+import {Text} from '../../components/Text';
 import {strings} from '../../strings';
 import {useTheme} from '../../theme/ThemeProvider';
 
@@ -30,6 +31,9 @@ type Props = {
 /** Something shown under the top bar of every step, e.g. the resume strip. */
 export const StepBanner = createContext<React.ReactNode>(null);
 
+/** Passes the current step by, or null where the step must be done. */
+export const StepSkip = createContext<(() => void) | null>(null);
+
 /** The frame every setup step shares: optional back, content, pinned actions. */
 export function StepLayout({
   onBack,
@@ -42,6 +46,7 @@ export function StepLayout({
   const {colors, metrics} = useTheme();
   const insets = useSafeAreaInsets();
   const banner = useContext(StepBanner);
+  const skip = useContext(StepSkip);
   // The pinned action must stay above the keyboard, never under it.
   return (
     <KeyboardAvoidingView
@@ -60,6 +65,18 @@ export function StepLayout({
             onPress={onBack}
             style={styles.back}>
             <Icon name="back" />
+          </Pressable>
+        ) : null}
+        {skip ? (
+          <Pressable
+            testID="step-skip"
+            accessibilityRole="button"
+            onPress={skip}
+            hitSlop={8}
+            style={styles.skip}>
+            <Text variant="bodyLarge" weight="500" color="inkMuted">
+              {strings.onb.skip}
+            </Text>
           </Pressable>
         ) : null}
       </View>
@@ -91,6 +108,12 @@ export function StepLayout({
 const styles = StyleSheet.create({
   root: {flex: 1},
   bar: {height: 48, paddingHorizontal: 8, justifyContent: 'center'},
+  skip: {
+    position: 'absolute',
+    right: 16,
+    height: 48,
+    justifyContent: 'center',
+  },
   back: {width: 48, height: 48, alignItems: 'center', justifyContent: 'center'},
   content: {flexGrow: 1, paddingBottom: 24},
   centered: {justifyContent: 'center', alignItems: 'center'},

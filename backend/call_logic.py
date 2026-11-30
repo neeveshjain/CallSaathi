@@ -13,6 +13,7 @@ answers. See internal/policy and ADR-003.
 import asyncio
 import base64
 import json
+import re
 import time
 import urllib.error
 import urllib.request
@@ -25,6 +26,9 @@ CHUNK = 3200  # 200 ms of 8 kHz audio; Exotel wants multiples of 320 bytes
 # (below). This is only a backstop against a line that never closes.
 MAX_CALL_SECONDS = 600
 HANGUP_GRACE_SECONDS = 8  # how long to wait for the last words to play
+# Deepgram does not always report that it has finished a reply, so the goodbye
+# also counts as fully sent once its audio has stopped arriving for this long.
+TTS_QUIET_SECONDS = 1.2
 SILENCE_SECONDS = 5  # quiet for this long, and the agent asks if they are there
 SILENCE_CHECKS = 2  # how many times it asks before saying goodbye
 
@@ -217,11 +221,37 @@ ACTION_GUIDE = {
 HINDI_SCRIPT = """
 
 HOW YOUR WORDS ARE WRITTEN
-Your replies are read aloud by a Hindi voice. Write Hindi in Devanagari script and keep English
-words that Indians say in English (call, message, meeting, OTP, AI assistant) in Latin script,
-e.g. "जी, meeting कल चार बजे है, यह मैं Rohan जी को बता दूँ?" If the caller speaks English,
+Your replies are read aloud by a Hindi voice that spells out short English words written in
+Latin letters ("note" comes out as "N O T E"). So in a Hindi or Hinglish reply, write EVERY word
+in Devanagari, including the English words Indians use: नोट, कॉल, मैसेज, मीटिंग, नंबर, ओके,
+ओटीपी, टाइम, ऑफ़िस. Only people's names and "AI assistant" stay as they are,
+e.g. "जी, मीटिंग कल चार बजे है, यह मैं Rohan जी को बता दूँ?" If the caller speaks English,
 reply in plain English. Write numbers and times as words. Never write anything that should not
 be said aloud: no lists, brackets, emoji or notes about what you are doing."""
+
+# The safety net for HINDI_SCRIPT: everyday English words the model may still
+# write in Latin letters inside a Hindi reply, and how the Hindi voice should
+# see them. Without it, short ones are spelled out letter by letter.
+DEVANAGARI_LOANWORDS = {
+    "note": "नोट", "notes": "नोट्स", "noted": "नोट", "ok": "ओके", "okay": "ओके",
+    "call": "कॉल", "calls": "कॉल्स", "message": "मैसेज", "messages": "मैसेजेस",
+    "meeting": "मीटिंग", "number": "नंबर", "time": "टाइम", "office": "ऑफ़िस",
+    "phone": "फ़ोन", "mobile": "मोबाइल", "sms": "एसएमएस", "otp": "ओटीपी", "pin": "पिन",
+    "bank": "बैंक", "card": "कार्ड", "sir": "सर", "madam": "मैडम", "sorry": "सॉरी",
+    "please": "प्लीज़", "thanks": "थैंक्स", "record": "रिकॉर्ड", "recorded": "रिकॉर्डेड",
+    "owner": "ओनर", "delivery": "डिलीवरी", "parcel": "पार्सल", "address": "एड्रेस",
+    "urgent": "अर्जेंट", "update": "अपडेट", "confirm": "कन्फ़र्म", "details": "डिटेल्स",
+    "callback": "कॉलबैक", "doctor": "डॉक्टर", "hospital": "हॉस्पिटल", "client": "क्लाइंट",
+}
+_DEVANAGARI = re.compile("[\u0900-\u097F]")
+_LATIN_WORD = re.compile(r"[A-Za-z]+")
+
+
+def for_hindi_voice(text: str) -> str:
+    """Rewrites the loanwords above in Devanagari; any other word, and any
+    name, is left as it is."""
+    return _LATIN_WORD.sub(lambda m: DEVANAGARI_LOANWORDS.get(m.group(0).lower(), m.group(0)), text)
+
 
 # Hindi verbs agree with the speaker, so the words must match the voice (TECH_SPEC §9.2).
 SPEAKER_GENDER = {
@@ -480,6 +510,12 @@ class CallSession:
         self._tts_flushes = 0  # replies handed to Deepgram
         self._tts_spoken = 0  # replies Deepgram has finished (or been interrupted on)
         self._goodbye_flush = None  # which of them is the goodbye
+        self._goodbye_marked = False  # Exotel has been asked to confirm the goodbye played
+        self._reply_spoke = False  # the current reply has produced words or audio
+        self._reply_text = ""  # the current reply's text so far
+        self._held = ""  # a word still arriving, kept back until it is whole
+        self._tts_audio_at = 0.0  # when Deepgram last sent audio
+        self._goodbye_flush_at = 0.0  # when the goodbye was handed to Deepgram
         self.stream_sid = stream_sid
         self.model, self.voice, self.transcribe_model = model, voice, transcribe_model
         self.clock = clock
@@ -632,6 +668,7 @@ class CallSession:
         t = ev.get("type")
 
         if t == "response.output_audio.delta":
+            self._reply_spoke = True
             self._out.extend(self._down.process(base64.b64decode(ev["delta"])))
             while len(self._out) >= CHUNK:
                 await self._send_audio(bytes(self._out[:CHUNK]))
@@ -642,22 +679,29 @@ class CallSession:
 
         elif t == "response.output_text.delta" and self._tts:
             if ev.get("delta"):
-                await self._tts({"type": "Speak", "text": ev["delta"]})
+                self._reply_spoke = True
+                await self._speak(ev["delta"])
 
         elif t == "response.output_text.done" and self._tts:
+            await self._speak("", final=True)
             await self._tts({"type": "Flush"})
             self._tts_flushes += 1
             if self._goodbye_started and self._goodbye_flush is None:
                 self._goodbye_flush = self._tts_flushes
+                self._goodbye_flush_at = self.clock()
             await self._turn("agent", ev.get("text", ""))
 
         elif t == "response.created":
             self._responding = True
+            self._reply_spoke = False
+            self._reply_text, self._held = "", ""
             if self.hangup_at is not None:
                 self._goodbye_started = True
 
         elif t == "response.done":
             self._responding = False
+            if self._goodbye_started and not self._reply_spoke:
+                await self._goodbye_said_already()
 
         elif t == "input_audio_buffer.speech_stopped":
             self._caller_speaking = False
@@ -688,13 +732,44 @@ class CallSession:
         elif t == "error":
             self.log(f"[openai error] {ev.get('error')}")
 
+    async def _speak(self, delta: str, final: bool = False) -> None:
+        """Passes a reply's text to Deepgram as it streams. A word is held back
+        until it is complete, so that in a Hindi reply an English loanword can
+        be rewritten in Devanagari before the voice sees it."""
+        self._reply_text += delta
+        text = self._held + delta
+        if final:
+            ready, self._held = text, ""
+        else:
+            m = re.search(r"[A-Za-z]+$", text)  # a Latin word that may not be finished
+            cut = m.start() if m else len(text)
+            ready, self._held = text[:cut], text[cut:]
+        if ready and _DEVANAGARI.search(self._reply_text):
+            ready = for_hindi_voice(ready)
+        if ready:
+            await self._tts({"type": "Speak", "text": ready})
+
     # -- audio from the text-to-speech service (Deepgram), already 8 kHz --
 
     async def on_tts_audio(self, pcm: bytes) -> None:
+        self._tts_audio_at = self.clock()
         self._out.extend(pcm)
         while len(self._out) >= CHUNK:
             await self._send_audio(bytes(self._out[:CHUNK]))
             del self._out[:CHUNK]
+
+    async def _goodbye_said_already(self) -> None:
+        """The reply after the hang-up said nothing new (the model said goodbye
+        in the same turn as finish_call): the last words spoken are the goodbye,
+        so end once they have played instead of waiting for the backstop."""
+        if self._goodbye_marked or self.hangup_at is None:
+            return
+        if not self._tts:
+            await self._end_of_speech(goodbye=True)
+        elif self._goodbye_flush is None:
+            self._goodbye_flush = self._tts_flushes
+            if self._tts_spoken >= self._tts_flushes:
+                await self._end_of_speech(goodbye=True)
 
     async def on_tts_event(self, ev: dict) -> None:
         t = ev.get("type")
@@ -712,7 +787,8 @@ class CallSession:
             self._out.extend(b"\x00" * (-len(self._out) % 320))  # pad the tail to 320 bytes
             await self._send_audio(bytes(self._out))
             self._out.clear()
-        if goodbye and self.hangup_at is not None:
+        if goodbye and self.hangup_at is not None and not self._goodbye_marked:
+            self._goodbye_marked = True
             # Ask Exotel to tell us when these last words have been played.
             await self._exotel({"event": "mark", "stream_sid": self.stream_sid,
                                 "mark": {"name": "goodbye"}})
@@ -796,6 +872,10 @@ class CallSession:
         """Called a few times a second. When nobody has made a sound for
         SILENCE_SECONDS the agent asks whether the caller is still there;
         after SILENCE_CHECKS unanswered asks it says goodbye and hangs up."""
+        if (self._tts and self._goodbye_flush is not None and not self._goodbye_marked
+                and self.clock() - max(self._tts_audio_at, self._goodbye_flush_at) >= TTS_QUIET_SECONDS):
+            # The goodbye's audio has all arrived, though Deepgram never said so.
+            await self._end_of_speech(goodbye=True)
         if self.ended or self.hangup_at is not None or self._responding or self._caller_speaking:
             return
         now = self.clock()

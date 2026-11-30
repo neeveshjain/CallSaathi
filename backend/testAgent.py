@@ -1,10 +1,12 @@
 """
 Talk to the CallSaathi agent from this computer, with no phone and no Exotel.
 
-It runs the real CallSession from call_logic.py: the same instructions, tools,
-`decide` flow, silence checks and barge-in as a phone call. Only Exotel is
-replaced, by your microphone and speaker (or by typed text), and audio is kept
-at 8 kHz so you hear what a caller hears.
+A test call runs through the same code as a phone call: call_runner.run_call,
+with the same settings, secrets, connections and CallSession (instructions,
+tools, `decide` flow, greeting, voice, silence checks, barge-in). Only Exotel
+is replaced, by your microphone and speaker (or by typed text), and audio is
+kept at 8 kHz so you hear what a caller hears. The one deliberate difference:
+in chat and script mode "are you still there?" is off, because typing is slow.
 
     backend/.venv/bin/pip install -r backend/requirements-test.txt   # once, for voice
 
@@ -34,34 +36,21 @@ tool calls, decisions, latencies) and, for voice, call.wav.
 import argparse
 import asyncio
 import base64
-import contextlib
 import json
-import os
 import sys
 import time
 import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-from dotenv import load_dotenv
-from websockets.asyncio.client import connect
-
 import call_logic
-from call_logic import CallSession, SaathiAPI, build_instructions, greeting_text
-from speech import GreetingCache, Settings, tls_context
+from call_logic import build_instructions, greeting_text
+from call_runner import Config, run_call
 
-ROOT = Path(__file__).resolve().parent.parent
-load_dotenv(ROOT / ".env")
-
-API_KEY = os.environ.get("OPENAI_API_KEY", "")
-MODEL = os.environ.get("OPENAI_MODEL", "gpt-realtime-2.1")
-VOICE = os.environ.get("OPENAI_VOICE", "marin")
-TRANSCRIBE_MODEL = os.environ.get("OPENAI_TRANSCRIBE_MODEL", "gpt-4o-mini-transcribe")
+# The same settings, secrets and connections as the real agent (call_runner.py).
+CFG = Config()
+SPEECH = CFG.speech
 RUNS_DIR = Path(__file__).resolve().parent / "test_runs"
-SPEECH = Settings()
-GREETINGS = GreetingCache(SPEECH, ROOT / "data" / "greetings")
-
-
 
 RATE = 8000  # Exotel's rate; what the session sends and expects
 FRAME = 320  # 20 ms of 8 kHz 16-bit audio
@@ -167,19 +156,18 @@ class Watched:
 
 
 def pick_api(args, log):
-    url = os.environ.get("SAATHI_API_URL", "http://127.0.0.1:3000")
-    token = os.environ.get("AGENT_API_TOKEN", "")
+    url, token = CFG.api_url, CFG.api_token
     if not args.offline and token:
         try:
             urllib.request.urlopen(url.rstrip("/") + "/healthz", timeout=2).read()
             print(f"Rules engine: {GREEN('live')} at {url}. This call will be saved and shown in the app.")
-            return Watched(SaathiAPI(url, token), log)
+            return Watched(CFG.rules_api(), log), True
         except OSError:
             print(f"Rules engine: Go server not reachable at {url} (start it with `make dev`).")
     elif not args.offline:
-        print("Rules engine: AGENT_API_TOKEN is not in .env.")
+        print("Rules engine: no AGENT_API_TOKEN (in .env, or made by the Go server: start it with `make dev`).")
     print(f"Rules engine: {YELLOW('offline copy')}. Nothing is saved; user rules and contacts are not applied.")
-    return Watched(OfflineRules(args.user), log)
+    return Watched(OfflineRules(args.user), log), False
 
 
 # ---------- audio devices ----------
@@ -266,9 +254,9 @@ def open_mic(loop, queue):
 class TestCall:
     def __init__(self, args):
         self.args = args
-        self.log = {"mode": args.mode, "from": args.from_number, "model": MODEL, "started": datetime.now().isoformat(),
+        self.log = {"mode": args.mode, "from": args.from_number, "model": CFG.model, "started": datetime.now().isoformat(),
                     "turns": [], "decisions": [], "latency_ms": [], "start": None, "finish": None}
-        self.api = pick_api(args, self.log)
+        self.api, self.live = pick_api(args, self.log)
         self._turn_started = None  # when the caller finished, for reply latency
         self._idle_since = time.monotonic()
         self._awaiting = True  # a reply has been asked for and has not started yet
@@ -309,115 +297,78 @@ class TestCall:
             self._turn_started = None
 
     async def run(self):
-        if not API_KEY:
+        if not CFG.api_key:
             sys.exit("OPENAI_API_KEY is missing from the .env file in the repo root.")
-        text_mode = self.args.mode in ("chat", "script")
-        if text_mode:
-            # Typing is slow: switch off "are you still there?" so it does not talk over you.
+        if self.args.mode in ("chat", "script"):
+            # The one deliberate difference from a phone call: typing is slow, so
+            # "are you still there?" is switched off so it does not talk over you.
             call_logic.SILENCE_SECONDS = 10 ** 9
-
-        loop = asyncio.get_running_loop()
         if SPEECH.problem:
             print(YELLOW(SPEECH.problem))
-        async with contextlib.AsyncExitStack() as stack:
-            speaker = Speaker(loop, on_mark=lambda: asyncio.ensure_future(
-                self.session.on_exotel({"event": "mark"})), enabled=not self.args.no_audio)
-            stack.callback(speaker.close)
 
-            async def to_exotel(m):  # the session talking to "the phone"
-                if m["event"] == "media":
-                    pcm = base64.b64decode(m["media"]["payload"])
-                    if not speaker.queued:
-                        say("answer", f"first audio {int((time.monotonic() - t_call) * 1000)} ms after "
-                                      f"the call connected"
-                                      f"{' (pre-rendered greeting)' if self.session.greeted_instantly else ''}",
-                            DIM)
-                    speaker.push(pcm)
-                elif m["event"] == "clear":
-                    speaker.clear()
-                elif m["event"] == "mark":
-                    speaker.mark()
+        loop = asyncio.get_running_loop()
+        # What "the phone" sends the call: microphone audio, and a mark once the
+        # speaker has played everything queued before it, as Exotel does.
+        self.phone = asyncio.Queue()
+        speaker = Speaker(loop, on_mark=lambda: self.phone.put_nowait({"event": "mark"}),
+                          enabled=not self.args.no_audio)
+        t_call = time.monotonic()
 
-            # As in agent.py: the greeting plays while OpenAI and Deepgram connect;
-            # messages for them wait until they are up.
-            links, waiting = {"openai": None, "tts": None}, {"openai": [], "tts": []}
+        async def to_phone(m):  # what the call sends "the phone"
+            if m["event"] == "media":
+                if not speaker.queued:
+                    say("answer", f"first audio {int((time.monotonic() - t_call) * 1000)} ms after the "
+                                  "call connected", DIM)
+                speaker.push(base64.b64decode(m["media"]["payload"]))
+            elif m["event"] == "clear":
+                speaker.clear()
+            elif m["event"] == "mark":
+                speaker.mark()
 
-            def sender(name):
-                async def send(m):
-                    if links[name] is None:
-                        waiting[name].append(m)
-                    else:
-                        await links[name].send(json.dumps(m))
-                return send
+        async def from_phone():
+            while True:
+                yield await self.phone.get()
 
-            async def link(name, url, headers):
-                ws = await stack.enter_async_context(
-                    connect(url, additional_headers=headers, max_size=None, ssl=tls_context()))
-                for m in waiting[name]:
-                    await ws.send(json.dumps(m))
-                waiting[name].clear()
-                links[name] = ws
+        def observe_tts(raw):
+            if isinstance(raw, bytes):
+                self.first_audio()
 
-            self.session = CallSession(
-                self.api, send_openai=sender("openai"), send_exotel=to_exotel,
-                stream_sid="test", model=MODEL, voice=VOICE,
-                transcribe_model=TRANSCRIBE_MODEL, recordings_dir=None, log=lambda s: say("session", s, DIM),
-                send_tts=sender("tts") if SPEECH.deepgram else None,
-                greeting_audio=None if self.args.no_greeting_cache else GREETINGS.get, tts_gender=SPEECH.gender,
-            )
-            print(DIM(f"Model {MODEL}, speaking: {SPEECH.voice_name}. Ctrl-C to hang up.\n"))
-            t_call = time.monotonic()
-            connecting = [link("openai", f"wss://api.openai.com/v1/realtime?model={MODEL}",
-                               {"Authorization": f"Bearer {API_KEY}"})]
-            if SPEECH.deepgram:
-                connecting.append(link("tts", *SPEECH.deepgram_ws()))
-            await asyncio.gather(self.session.begin(self.args.from_number), *connecting)
-            ws, tts = links["openai"], links["tts"]
-            if self.session.greeted_instantly:
+        async def caller(session, send_openai):
+            if session.greeted_instantly:
                 self._awaiting = False  # no model reply is coming: the greeting was pre-rendered
-            if self.session.ended:
+            mode = {"talk": self.talk, "chat": self.chat, "script": self.script}[self.args.mode]
+            await mode(send_openai, speaker)
+
+        print(DIM(f"Model {CFG.model}, speaking: {SPEECH.voice_name}. Ctrl-C to hang up.\n"))
+        try:
+            self.session = await run_call(
+                CFG, api=self.api, from_number=self.args.from_number, stream_sid="test",
+                to_phone=to_phone, from_phone=from_phone(),
+                # A live test call is saved like a phone call, recording included.
+                recordings_dir=CFG.recordings_dir if self.live else None,
+                greeting=not self.args.no_greeting_cache,
+                log=lambda s: say("session", s, DIM),
+                observe=self.observe, observe_tts=observe_tts,
+                alongside=self._attach(caller),
+            )
+            if self.session.ended and not self.log["turns"]:
                 say("call", "ended before the greeting (blocked number)", RED)
-                return
+            else:
+                say("call", "call ended", DIM)
+        finally:
+            await asyncio.sleep(0.3)
+            speaker.close()
 
-            async def from_tts():
-                if not tts:
-                    return await asyncio.Future()
-                async for raw in tts:
-                    if isinstance(raw, bytes):
-                        self.first_audio()
-                        await self.session.on_tts_audio(raw)
-                    else:
-                        ev = json.loads(raw)
-                        await self.session.on_tts_event(ev)
-
-            async def from_openai():
-                async for raw in ws:
-                    ev = json.loads(raw)
-                    await self.observe(ev)
-                    await self.session.on_openai(ev)
-
-            async def watchdog():
-                while not self.session.should_end():
-                    await self.session.tick()
-                    await asyncio.sleep(0.2)
-                say("call", "agent ended the call", DIM)
-
-            caller = {"talk": self.talk, "chat": self.chat, "script": self.script}[self.args.mode]
-            tasks = [asyncio.create_task(x) for x in (from_openai(), from_tts(), watchdog(), caller(ws, speaker))]
-            try:
-                done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-                for t in pending:
-                    t.cancel()
-                for t in done:
-                    if not t.cancelled() and t.exception():
-                        say("error", repr(t.exception()), RED)
-            finally:
-                await self.session.close()
-                await asyncio.sleep(0.3)
+    def _attach(self, caller):
+        """Gives the test the live session as soon as the call starts."""
+        async def run(session, send_openai):
+            self.session = session
+            await caller(session, send_openai)
+        return run
 
     # -- the caller, three ways --
 
-    async def talk(self, ws, speaker):
+    async def talk(self, send_openai, speaker):
         """Your microphone is the caller. Without --barge-in the mic is muted
         while the agent speaks, so laptop speakers do not echo into it."""
         queue = asyncio.Queue()
@@ -430,21 +381,22 @@ class TestCall:
                 pcm = await queue.get()
                 if speaker.audible and not self.args.barge_in:
                     pcm = silence[:len(pcm)]
-                await self.session.on_exotel({"event": "media",
-                                              "media": {"payload": base64.b64encode(pcm).decode()}})
+                # Into the call exactly as Exotel delivers a caller's audio.
+                self.phone.put_nowait({"event": "media",
+                                       "media": {"payload": base64.b64encode(pcm).decode()}})
         finally:
             mic.stop()
             mic.close()
 
-    async def _send_text(self, ws, text):
+    async def _send_text(self, send_openai, text):
         self.log["turns"].append({"who": "caller", "text": text})
         say("CALLER", text, CYAN)
         await self.session._turn("caller", text)
-        await ws.send(json.dumps({"type": "conversation.item.create", "item": {
-            "type": "message", "role": "user", "content": [{"type": "input_text", "text": text}]}}))
+        await send_openai({"type": "conversation.item.create", "item": {
+            "type": "message", "role": "user", "content": [{"type": "input_text", "text": text}]}})
         self._awaiting = True
         self._replying = False
-        await ws.send(json.dumps({"type": "response.create"}))
+        await send_openai({"type": "response.create"})
         self._turn_started = time.monotonic()
 
     async def _wait_until_quiet(self, speaker, quiet=1.5, limit=30):
@@ -456,7 +408,7 @@ class TestCall:
                 return
             await asyncio.sleep(0.1)
 
-    async def chat(self, ws, speaker):
+    async def chat(self, send_openai, speaker):
         print(DIM("Type what the caller says. Empty line to wait, /quit to hang up.\n"))
         await self._wait_until_quiet(speaker)
         while not self.session.should_end():
@@ -464,10 +416,10 @@ class TestCall:
             if line.strip() in ("/quit", "/q"):
                 return
             if line.strip():
-                await self._send_text(ws, line.strip())
+                await self._send_text(send_openai, line.strip())
             await self._wait_until_quiet(speaker)
 
-    async def script(self, ws, speaker):
+    async def script(self, send_openai, speaker):
         lines = [l.strip() for l in Path(self.args.file).read_text().splitlines()
                  if l.strip() and not l.lstrip().startswith("#")]
         await self._wait_until_quiet(speaker)
@@ -475,7 +427,7 @@ class TestCall:
             if self.session.should_end():
                 say("script", f"agent ended the call before: {line!r}", YELLOW)
                 break
-            await self._send_text(ws, line)
+            await self._send_text(send_openai, line)
             await self._wait_until_quiet(speaker)
         await self._wait_until_quiet(speaker, quiet=2.5)
 

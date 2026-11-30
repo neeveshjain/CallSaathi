@@ -18,6 +18,7 @@ from call_logic import (
     Recorder,
     SaathiAPI,
     build_instructions,
+    for_hindi_voice,
     clean_claim,
     greeting_instruction,
     instruction_for,
@@ -257,6 +258,86 @@ class CallTest(unittest.TestCase):
         self.assertEqual(to_exotel[-1]["event"], "mark")
         # The backstop timer was pushed past the end of the goodbye audio.
         self.assertGreaterEqual(s.hangup_at, s._playing_until)
+
+    def test_a_goodbye_said_with_finish_call_ends_the_call_once_played(self):
+        # The model says goodbye and calls finish_call in one reply; the reply
+        # after it says nothing. The call must not wait for the backstop timer.
+        clock = Clock()
+        s, _, to_exotel = session(FakeAPI(start=START), clock)
+        run(s.begin(""))
+        run(s.on_openai({"type": "response.created"}))
+        run(s.on_openai(tool_call("finish_call", {"category": "work", "gist": "Meeting moved"})))
+        run(s.on_openai({"type": "response.output_audio.done"}))  # "...Goodbye." already said
+        run(s.on_openai({"type": "response.done"}))
+        self.assertNotIn("mark", [m["event"] for m in to_exotel])
+        run(s.on_openai({"type": "response.created"}))  # the reply after finish_call: silent
+        run(s.on_openai({"type": "response.done"}))
+        self.assertEqual(to_exotel[-1]["event"], "mark")
+        run(s.on_exotel({"event": "mark"}))
+        self.assertTrue(s.should_end())
+
+    def test_with_deepgram_the_goodbye_ends_even_without_its_finished_event(self):
+        clock = Clock()
+        to_exotel = []
+
+        async def to_phone(m):
+            to_exotel.append(m)
+
+        async def nowhere(m):
+            pass
+
+        s = CallSession(FakeAPI(start=START), nowhere, to_phone, "stream-1", model="m", voice="v",
+                        clock=clock, log=lambda *_: None, send_tts=nowhere)
+        run(s.begin(""))
+        run(s.on_openai(tool_call("finish_call", {"category": "work", "gist": "Meeting moved"})))
+        run(s.on_openai({"type": "response.created"}))  # the goodbye
+        run(s.on_openai({"type": "response.output_text.delta", "delta": "Goodbye."}))
+        run(s.on_openai({"type": "response.output_text.done", "text": "Goodbye."}))
+        run(s.on_tts_audio(b"\x01\x00" * 4000))
+        run(s.tick())
+        self.assertNotIn("mark", [m["event"] for m in to_exotel])  # audio still arriving
+        clock.t += 1.5  # no SpeechMetadata, and no more audio
+        run(s.tick())
+        self.assertEqual(to_exotel[-1]["event"], "mark")
+
+    def test_english_loanwords_in_a_hindi_reply_reach_the_voice_in_devanagari(self):
+        # The Hindi voice spells "note" as "N O T E"; it must never see it in Latin.
+        spoken = []
+
+        async def nowhere(m):
+            pass
+
+        async def tts(m):
+            if m["type"] == "Speak":
+                spoken.append(m["text"])
+
+        s = CallSession(FakeAPI(start=START), nowhere, nowhere, "stream-1", model="m", voice="v",
+                        clock=Clock(), log=lambda *_: None, send_tts=tts)
+        run(s.on_openai({"type": "response.created"}))
+        for piece in ["कृपया अपना नाम बताइए, मैं उसे n", "ote कर लूँगी, Rohan ", "जी को OK?"]:
+            run(s.on_openai({"type": "response.output_text.delta", "delta": piece}))
+        run(s.on_openai({"type": "response.output_text.done", "text": ""}))
+        said = "".join(spoken)
+        self.assertEqual(said, "कृपया अपना नाम बताइए, मैं उसे नोट कर लूँगी, Rohan जी को ओके?")
+        self.assertNotIn("n", [p[-1:] for p in spoken if p])  # no half word was ever sent
+
+    def test_english_replies_are_left_as_written(self):
+        self.assertEqual(for_hindi_voice("Rohan जी, call note OTP"), "Rohan जी, कॉल नोट ओटीपी")
+        spoken = []
+
+        async def nowhere(m):
+            pass
+
+        async def tts(m):
+            if m["type"] == "Speak":
+                spoken.append(m["text"])
+
+        s = CallSession(FakeAPI(start=START), nowhere, nowhere, "stream-1", model="m", voice="v",
+                        clock=Clock(), log=lambda *_: None, send_tts=tts)
+        run(s.on_openai({"type": "response.created"}))
+        run(s.on_openai({"type": "response.output_text.delta", "delta": "Please note the call time."}))
+        run(s.on_openai({"type": "response.output_text.done", "text": ""}))
+        self.assertEqual("".join(spoken), "Please note the call time.")
 
     def test_the_call_ends_even_if_exotel_never_confirms_the_goodbye(self):
         clock = Clock()

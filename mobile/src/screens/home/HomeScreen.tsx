@@ -187,9 +187,11 @@ export function HomeScreen({
       />
     ) : null;
 
+  // One card for both: what is being shown is invented, and what is off
+  // because the server has no key for it.
   const keys = data.keysNotSet ?? [];
   const keysNotice =
-    keys.length > 0 ? (
+    data.demo || keys.length > 0 ? (
       <View
         testID="keys-not-set"
         style={{
@@ -198,12 +200,29 @@ export function HomeScreen({
           marginBottom: metrics.cardGap,
           backgroundColor: colors.attentionWash,
         }}>
-        <Text variant="body" weight="500">
-          {strings.home.keysNotSet(keys.join(', '))}
-        </Text>
-        <Text variant="caption" color="inkMuted" style={styles.keysBody}>
-          {strings.home.keysNotSetBody}
-        </Text>
+        {data.demo ? (
+          <>
+            <Text testID="demo-notice" variant="body" weight="500">
+              {strings.home.demoTitle}
+            </Text>
+            <Text variant="caption" color="inkMuted" style={styles.keysBody}>
+              {strings.home.demoBody}
+            </Text>
+          </>
+        ) : null}
+        {keys.length > 0 ? (
+          <>
+            <Text
+              variant="body"
+              weight="500"
+              style={data.demo ? styles.keysNext : undefined}>
+              {strings.home.keysNotSet(keys.join(', '))}
+            </Text>
+            <Text variant="caption" color="inkMuted" style={styles.keysBody}>
+              {strings.home.keysNotSetBody}
+            </Text>
+          </>
+        ) : null}
       </View>
     ) : null;
 
@@ -383,6 +402,7 @@ const styles = StyleSheet.create({
   flex: {flex: 1},
   scroll: {flexGrow: 1},
   keysBody: {marginTop: 4},
+  keysNext: {marginTop: 12},
   top: {paddingTop: 24},
   time: {marginBottom: 8},
   disclosure: {flexDirection: 'row', alignItems: 'center'},

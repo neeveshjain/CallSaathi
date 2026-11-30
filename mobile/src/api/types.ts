@@ -57,6 +57,9 @@ export type HomeData = {
   /** Server settings that are not set, each of which switches a feature
    *  off (for example OPENAI_API_KEY). Absent when all are set. */
   keysNotSet?: string[];
+  /** True when every call and person shown is invented: the server was
+   *  started with no configuration, to be looked around in. */
+  demo?: boolean;
   /** Guardian accounts only: the linked parent, pinned under the state line. */
   family?: FamilySummary;
 };

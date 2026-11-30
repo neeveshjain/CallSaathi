@@ -28,11 +28,16 @@ from dotenv import load_dotenv
 from websockets.asyncio.client import connect
 from websockets.asyncio.server import serve
 
-from call_logic import CallSession, SaathiAPI
+from call_logic import CallSession, SaathiAPI, load_generated_secrets
 
 # One secrets file for the whole project: the .env in the repo root.
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
+# With no .env, the Go server makes the token this agent shares with it and
+# keeps it beside the database (see internal/config/secrets.go).
+_db = Path(os.environ.get("DB_PATH") or "data/saathi.db")
+SECRETS_FILE = Path(os.environ.get("SECRETS_FILE") or (_db if _db.is_absolute() else ROOT / _db).parent / "secrets.env")
+load_generated_secrets(SECRETS_FILE, os.environ)
 
 # Without a key the agent still starts, so the rest of the system comes up
 # with one command; it refuses calls and says why.
@@ -190,7 +195,7 @@ async def main():
             print(f"  {KEY_NOT_SET}")
         print(f"  tunnel:  cloudflared tunnel --url http://localhost:{PORT}")
         print(f"  key:     {'required (?key=...)' if KEY_REQUIRED else 'not required'}")
-        print(f"  rules:   {API.base_url} ({'token set' if API.token else 'NO AGENT_API_TOKEN: calls will not be saved'})")
+        print(f"  rules:   {API.base_url} ({'token set' if API.token else 'NO AGENT_API_TOKEN: calls will not be saved. Start the Go server first (make dev)'})")
         await asyncio.Future()
 
 

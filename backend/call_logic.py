@@ -362,6 +362,24 @@ def instruction_for(decision: dict | None, user_name: str) -> str:
     return text
 
 
+def load_generated_secrets(path, environ, names=("AGENT_API_TOKEN", "STREAM_SECRET")) -> list:
+    """With no .env, the Go server makes the secrets it shares with this
+    agent and keeps them in a file beside the database. This reads the ones
+    the environment does not already supply, and returns their names. A
+    value from .env always wins; a missing file changes nothing."""
+    try:
+        lines = Path(path).read_text().splitlines()
+    except OSError:
+        return []
+    loaded = []
+    for line in lines:
+        key, sep, value = line.strip().partition("=")
+        if sep and key in names and value.strip() and not environ.get(key):
+            environ[key] = value.strip()
+            loaded.append(key)
+    return loaded
+
+
 # ---------- one call ----------
 
 class CallSession:

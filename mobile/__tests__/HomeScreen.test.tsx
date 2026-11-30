@@ -200,6 +200,17 @@ describe('HomeScreen', () => {
 });
 
 describe('HomeScreen without the server’s keys', () => {
+  it('says the data is invented in demo mode', async () => {
+    const client = createMockClient('healthy', 0);
+    const getHome = client.getHome.bind(client);
+    client.getHome = async () => ({...(await getHome()), demo: true});
+    await show('healthy', {client});
+    expect(await screen.findByText('Demo data')).toBeTruthy();
+    expect(screen.getByText(/invented so you can look around/)).toBeTruthy();
+    // No key is missing here, so that part is not shown.
+    expect(screen.queryByText(/Key not set/)).toBeNull();
+  });
+
   it('says which key is not set, and nothing when all are', async () => {
     const client = createMockClient('healthy', 0);
     const getHome = client.getHome.bind(client);

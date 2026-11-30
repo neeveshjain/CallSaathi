@@ -4,10 +4,10 @@
 #
 # then open http://localhost:3000 for the app.
 #
-# It starts with no .env file and no API keys. On a first start it shows
-# Home with a few invented calls, and says "Key not set" for what needs a
-# key. To switch those features on, copy .env.example to .env, fill in the
-# keys and start it again. Needs Docker Compose 2.24 or newer.
+# With no .env file it starts in demo mode: invented calls, people and
+# reminders to look around in, and "Key not set" for what needs a key.
+# With a .env (copy .env.example and fill it in) it runs the real app on
+# its own, separate database. Needs Docker Compose 2.24 or newer.
 
 name: callsaathi
 
@@ -30,9 +30,10 @@ services:
       WEB_DIR: /app/web
       # The number calls are forwarded to. Not a secret; shown in the app.
       EXOTEL_NUMBER: ${EXOTEL_NUMBER:-02048565367}
-      # A new database gets a few invented calls and skips setup, so the
-      # app opens on Home. Set DEMO_DATA=off for an empty first run.
-      DEMO_DATA: ${DEMO_DATA:-on}
+      # Left empty, the server decides: with no .env it runs in demo mode
+      # (invented data, in its own database file); with a .env that sets
+      # APP_API_TOKEN it runs the real app. "on" or "off" forces either.
+      DEMO_DATA: ${DEMO_DATA:-}
     ports:
       - "${PORT:-3000}:3000"
     volumes:

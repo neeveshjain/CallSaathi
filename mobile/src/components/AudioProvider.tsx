@@ -9,6 +9,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import {Platform} from 'react-native';
@@ -17,6 +18,8 @@ import {AudioRef} from '../api/types';
 type Playback = {
   currentId: string | null;
   playing: boolean;
+  /** Play was pressed and the sound has not started yet. */
+  starting: boolean;
   /** Seconds into the current recording. */
   position: number;
   /** Length of the current recording in seconds, 0 until known. */
@@ -27,6 +30,7 @@ type Playback = {
 const AudioContext = createContext<Playback>({
   currentId: null,
   playing: false,
+  starting: false,
   position: 0,
   length: 0,
   toggle: () => {},
@@ -55,6 +59,9 @@ async function fetchAsObjectUrl(audio: Guarded): Promise<string> {
   return URL.createObjectURL(await res.blob());
 }
 
+/** How long a button may show "starting" before it gives up. */
+const START_LIMIT_MS = 20000;
+
 /**
  * One shared player for the whole app, so a list of calls does not hold a
  * native player per row and two recordings never play at once.
@@ -63,6 +70,13 @@ export function AudioProvider({children}: {children: React.ReactNode}) {
   const player = useAudioPlayer();
   const status = useAudioPlayerStatus(player);
   const [currentId, setCurrentId] = useState<string | null>(null);
+  // A spoken summary is made by the server when it is asked for, so sound
+  // can start seconds after the tap. Until it does, the button shows that
+  // the tap was taken.
+  const [starting, setStarting] = useState(false);
+  // Counts play requests, so a recording that arrives after the user
+  // cancelled or chose another one is not played.
+  const request = useRef(0);
 
   // An iPhone with its ring switch on silent plays nothing unless the app
   // says its sound is something the user asked to hear. It is: every
@@ -71,43 +85,86 @@ export function AudioProvider({children}: {children: React.ReactNode}) {
     setAudioModeAsync({playsInSilentMode: true}).catch(() => {});
   }, []);
 
+  // Sound has begun: the wait is over. (Set while rendering, which React
+  // allows for state derived from other state.)
+  if (starting && status.playing) {
+    setStarting(false);
+  }
+  useEffect(() => {
+    if (!starting) {
+      return;
+    }
+    const timer = setTimeout(() => setStarting(false), START_LIMIT_MS);
+    return () => clearTimeout(timer);
+  }, [starting, currentId]);
+
   const toggle = useCallback(
     (id: string, audio: AudioRef) => {
+      const mine = ++request.current;
       if (id !== currentId) {
         setCurrentId(id);
+        setStarting(true);
         if (needsFetching(audio)) {
           fetchAsObjectUrl(audio)
             .then(url => {
-              player.replace(url);
-              player.play();
+              if (request.current === mine) {
+                player.replace(url);
+                player.play();
+              }
             })
             // Nothing to play: the button goes back to "play".
-            .catch(() => setCurrentId(null));
+            .catch(() => {
+              if (request.current === mine) {
+                setCurrentId(null);
+                setStarting(false);
+              }
+            });
           return;
         }
         player.replace(audio);
         player.play();
       } else if (status.playing) {
         player.pause();
+      } else if (starting) {
+        // A second tap while it is still starting cancels it.
+        player.pause();
+        setStarting(false);
+        setCurrentId(null);
       } else {
+        setStarting(true);
         if (status.duration > 0 && status.currentTime >= status.duration) {
           player.seekTo(0);
         }
         player.play();
       }
     },
-    [currentId, player, status.currentTime, status.duration, status.playing],
+    [
+      currentId,
+      player,
+      starting,
+      status.currentTime,
+      status.duration,
+      status.playing,
+    ],
   );
 
   const value = useMemo(
     () => ({
       currentId,
       playing: status.playing,
+      starting: starting && !status.playing,
       position: status.currentTime,
       length: status.duration,
       toggle,
     }),
-    [currentId, status.playing, status.currentTime, status.duration, toggle],
+    [
+      currentId,
+      starting,
+      status.playing,
+      status.currentTime,
+      status.duration,
+      toggle,
+    ],
   );
   return (
     <AudioContext.Provider value={value}>{children}</AudioContext.Provider>
@@ -126,6 +183,7 @@ export function usePlayback(id: string, audio?: AudioRef) {
   return {
     available: audio !== undefined,
     playing: mine && ctx.playing,
+    starting: mine && ctx.starting,
     position: mine ? ctx.position : 0,
     length: mine ? ctx.length : 0,
     toggle: () => {

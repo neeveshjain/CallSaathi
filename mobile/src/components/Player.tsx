@@ -1,5 +1,5 @@
 import React from 'react';
-import {Pressable, StyleSheet, View} from 'react-native';
+import {ActivityIndicator, Pressable, StyleSheet, View} from 'react-native';
 import {AudioRef} from '../api/types';
 import {formatDuration} from '../lib/format';
 import {strings} from '../strings';
@@ -39,16 +39,26 @@ export function Player({id, audio, durationSec, size = 'compact'}: Props) {
   const progress = pb.length > 0 ? Math.min(1, pb.position / pb.length) : 0;
   const label = !pb.available
     ? strings.calls.noAudio
-    : `${pb.playing ? strings.calls.pause : strings.calls.play}, ${total}`;
+    : pb.starting
+      ? strings.home.starting
+      : `${pb.playing ? strings.calls.pause : strings.calls.play}, ${total}`;
   const sunken = {
     backgroundColor: colors.surfaceSunken,
     borderColor: colors.hairline,
     borderWidth: scheme === 'dark' ? 1 : 0,
   };
-  const glyph = (
+  const glyphSize = size === 'large' ? 24 : 16;
+  const glyph = pb.starting ? (
+    <ActivityIndicator
+      testID={`player-starting-${id}`}
+      size="small"
+      color={colors.accent}
+      style={{width: glyphSize, height: glyphSize}}
+    />
+  ) : (
     <Icon
       name={pb.playing ? 'pause' : 'play'}
-      size={size === 'large' ? 24 : 16}
+      size={glyphSize}
       color={pb.available ? (size === 'large' ? 'accent' : 'ink') : 'inkFaint'}
     />
   );

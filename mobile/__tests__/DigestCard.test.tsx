@@ -4,11 +4,12 @@ import {createMockClient} from '../src/api/mock';
 import {Digest} from '../src/api/types';
 import {DigestCard} from '../src/components/DigestCard';
 import {formatTime} from '../src/lib/format';
+import {strings} from '../src/strings';
 import {renderScreen} from '../test-utils/render';
 
 const player = (
   jest.requireMock('expo-audio') as {
-    __mockPlayer: {replace: jest.Mock; play: jest.Mock};
+    __mockPlayer: {replace: jest.Mock; play: jest.Mock; pause: jest.Mock};
   }
 ).__mockPlayer;
 
@@ -64,6 +65,22 @@ describe('DigestCard on real data', () => {
     expect(player.replace).toHaveBeenCalledWith(digest.audio);
     expect(player.play).toHaveBeenCalledTimes(1);
     expect(onPlay).toHaveBeenCalledWith('d1');
+  });
+
+  it('shows that the tap was taken until the sound starts, and a second tap cancels', async () => {
+    player.pause.mockClear();
+    await renderScreen(
+      <DigestCard digest={digest} onPlay={() => {}} />,
+      createMockClient('healthy', 0),
+    );
+    expect(screen.queryByTestId('digest-starting')).toBeNull();
+    await fireEvent.press(screen.getByRole('button'));
+    expect(screen.getByTestId('digest-starting')).toBeTruthy();
+    expect(screen.getByText(strings.home.starting)).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button'));
+    expect(screen.queryByTestId('digest-starting')).toBeNull();
+    expect(player.pause).toHaveBeenCalled();
   });
 
   it('shows no play button when the server has no speech to play', async () => {

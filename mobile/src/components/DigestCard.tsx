@@ -1,5 +1,5 @@
 import React from 'react';
-import {Pressable, StyleSheet, View} from 'react-native';
+import {ActivityIndicator, Pressable, StyleSheet, View} from 'react-native';
 import {Digest} from '../api/types';
 import {formatDuration, formatTime} from '../lib/format';
 import {usePlayback} from './AudioProvider';
@@ -38,6 +38,12 @@ export function DigestCard({digest, onPlay, chip}: Props) {
   // speech; without it there is nothing to play, so no player is shown.
   const hasPlayer = digest.audio !== undefined || digest.calls === undefined;
   const calls = digest.calls ?? [];
+  // How far through the spoken digest playback is, 0 to 1. The player
+  // reports the real length once the sound has loaded.
+  const length = playback.length > 0 ? playback.length : digest.durationSec;
+  const progress =
+    length > 0 ? Math.min(1, Math.max(0, playback.position / length)) : 0;
+  const begun = playback.position > 0;
   return (
     <View
       testID={`digest-${digest.id}`}
@@ -99,8 +105,15 @@ export function DigestCard({digest, onPlay, chip}: Props) {
       {hasPlayer ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${strings.home.play}, ${duration}`}
-          accessibilityState={{selected: digest.played}}
+          accessibilityLabel={
+            playback.starting
+              ? strings.home.starting
+              : `${strings.home.play}, ${duration}`
+          }
+          accessibilityState={{
+            selected: digest.played,
+            busy: playback.starting,
+          }}
           onPress={() => {
             playback.toggle();
             onPlay(digest.id);
@@ -115,13 +128,44 @@ export function DigestCard({digest, onPlay, chip}: Props) {
               borderWidth: scheme === 'dark' ? 1 : 0,
             },
           ]}>
-          <Icon
-            name={playback.playing ? 'pause' : 'play'}
-            color={digest.played && !playback.playing ? 'inkMuted' : 'accent'}
-          />
-          <View style={[styles.track, {backgroundColor: colors.hairline}]} />
+          {playback.starting ? (
+            <ActivityIndicator
+              testID="digest-starting"
+              size="small"
+              color={colors.accent}
+              style={styles.spinner}
+            />
+          ) : (
+            <Icon
+              name={playback.playing ? 'pause' : 'play'}
+              color={digest.played && !playback.playing ? 'inkMuted' : 'accent'}
+            />
+          )}
+          <View
+            testID="digest-progress"
+            accessibilityRole="progressbar"
+            accessibilityValue={{
+              min: 0,
+              max: 100,
+              now: Math.round(progress * 100),
+            }}
+            style={[styles.track, {backgroundColor: colors.hairline}]}>
+            <View
+              style={[
+                styles.fill,
+                {
+                  width: `${progress * 100}%`,
+                  backgroundColor: colors.accent,
+                },
+              ]}
+            />
+          </View>
           <Text variant="caption" color="inkMuted" tabular>
-            {duration}
+            {playback.starting
+              ? strings.home.starting
+              : begun
+                ? `${formatDuration(playback.position)} / ${formatDuration(length)}`
+                : duration}
           </Text>
         </Pressable>
       ) : null}
@@ -141,5 +185,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 12,
   },
-  track: {flex: 1, height: 2, marginHorizontal: 12, borderRadius: 1},
+  spinner: {width: 24, height: 24},
+  track: {
+    flex: 1,
+    height: 4,
+    marginHorizontal: 12,
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  fill: {height: 4, borderRadius: 2},
 });

@@ -35,6 +35,7 @@ export const strings = {
     earlierToday: 'Earlier today',
     lastUpdated: (time: string) => `last updated ${time}`,
     play: 'Play',
+    starting: 'Getting it ready…',
     loadError: 'I couldn’t load this.',
     retry: 'Try again',
   },

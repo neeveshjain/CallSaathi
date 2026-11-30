@@ -221,12 +221,17 @@ ACTION_GUIDE = {
 HINDI_SCRIPT = """
 
 HOW YOUR WORDS ARE WRITTEN
-Your replies are read aloud by a Hindi voice that spells out short English words written in
-Latin letters ("note" comes out as "N O T E"). So in a Hindi or Hinglish reply, write EVERY word
-in Devanagari, including the English words Indians use: नोट, कॉल, मैसेज, मीटिंग, नंबर, ओके,
-ओटीपी, टाइम, ऑफ़िस. Only people's names and "AI assistant" stay as they are,
-e.g. "जी, मीटिंग कल चार बजे है, यह मैं Rohan जी को बता दूँ?" If the caller speaks English,
-reply in plain English. Write numbers and times as words. Never write anything that should not
+Your replies are read aloud by a Hindi voice that spells out English written in Latin letters
+("Thank you" comes out as "T H A N K you", "note" as "N O T E"). So write EVERY reply in
+Devanagari script, whatever language you are speaking:
+- Hindi or Hinglish: Devanagari, English words Indians use included: नोट, कॉल, मैसेज, मीटिंग,
+  नंबर, ओके, ओटीपी, टाइम, ऑफ़िस. E.g. "जी, मीटिंग कल चार बजे है, यह मैं Rohan जी को बता दूँ?"
+- English, when the caller speaks English: still English words, but written in Devanagari, so
+  the voice says them in English. E.g. "थैंक यू फॉर कॉलिंग। कुड यू प्लीज़ टेल मी योर नेम?"
+- A line you are told to say exactly: keep its words, write them in Devanagari, e.g.
+  "This call is being ended. Goodbye." is written "दिस कॉल इज़ बीइंग एंडेड। गुडबाय।"
+Only people's names and "AI assistant" stay in Latin letters.
+Write numbers and times as words. Never write anything that should not
 be said aloud: no lists, brackets, emoji or notes about what you are doing."""
 
 # The safety net for HINDI_SCRIPT: everyday English words the model may still
@@ -326,8 +331,9 @@ per turn:
    if that is right. E.g. "जी, मैं Rohan जी को बता दूँगी कि वे पाँच बजे आपके घर आ जाएँ। ठीक है?"
 2. Ask if there is anything else: "और कुछ बताना है?" / "Is there anything else?"
 3. Only when they say no, or say goodbye, call `finish_call`, then say a warm goodbye that tells
-   them what happens next: "धन्यवाद Suresh जी, मैं Rohan जी तक आपका संदेश पहुँचा दूँगी। Goodbye."
-Always end a call with the word "Goodbye", in Hindi calls too. Never end with "नमस्ते".
+   them what happens next: "धन्यवाद Suresh जी, मैं Rohan जी तक आपका संदेश पहुँचा दूँगी। गुडबाय।"
+Always end a call with the word "Goodbye" (written "गुडबाय" when you write in Devanagari), in
+Hindi calls too. Never end with "नमस्ते".
 If the caller corrects you, read it back again. If the caller says goodbye or hangs up first,
 skip the remaining steps.
 This does not apply when `decide` tells you to decline, end the call, or put the caller
@@ -825,6 +831,9 @@ class CallSession:
             self.claim = clean_claim(args)
             decision = await self._api(self.api.decide, self.call_id, self.claim) if self.call_id else None
             result = {"do": instruction_for(decision, self.user_name)}
+            if self._tts and (decision or {}).get("action") == "end_as_scam":
+                # The Hindi voice reads Devanagari safely; give it the fixed line written so.
+                result["do"] = "Say exactly: \"दिस कॉल इज़ बीइंग एंडेड। गुडबाय।\" Say nothing else."
             if (decision or {}).get("action", "take_message") in ("take_message", "take_message_and_nudge",
                                                                  "withhold"):
                 result["next"] = ("If the caller has already said their message, do not ask for it "
@@ -837,8 +846,8 @@ class CallSession:
             await self._record(args)
             self._hang_up_soon()
             result = {"ok": True, "do": "Say one short, warm goodbye that thanks them for calling, e.g. "
-                                    "\"धन्यवाद, Goodbye.\" or \"Thank you for calling, goodbye.\" "
-                                    "End with the word Goodbye, never नमस्ते. "
+                                    "\"धन्यवाद, गुडबाय।\" or \"थैंक यू फॉर कॉलिंग, गुडबाय।\" "
+                                    "End with the word Goodbye (गुडबाय), never नमस्ते. "
                                     "The call will end by itself."}
         else:
             result = {"error": "unknown tool"}

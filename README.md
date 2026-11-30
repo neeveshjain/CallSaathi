@@ -1,5 +1,7 @@
 # CallSaathi
 
+![IMG](./assets/banner.png)
+
 A voice agent that answers your phone when you can't. It asks the caller what they want in their language, then puts the call through, takes a message, declines it, offers a callback, or ends it as a scam.
 
 ## Specs
@@ -23,6 +25,8 @@ Everything that defines the product lives in [`specs/`](./specs/):
 - **Voice agent** (`backend/`, Python): answers calls from Exotel using OpenAI's Realtime API, asks the Go server what to do with each call, and saves the transcript, the recording and the outcome.
 - **AI** (`internal/ai/`, Go): Deepgram recognises what you say to Saathi in the app; OpenAI turns it into proposed rules, checks each caller turn for scam signals beside the conversation, and speaks read-backs and the digest. The model only proposes; the server checks, reads back and applies on a yes. `go test -tags live -v ./internal/ai/` runs it against the real services.
 - **Wired together:** a call to 020 4856 5367 is answered by the agent and shows up in the app's Home, Calls and Rules. A correction made in the app changes how the next call from that number is handled.
+
+![IMG](./assets/feature_banner.png)
 
 ## Start it with one command (Docker)
 

@@ -76,6 +76,23 @@ describe('PeopleScreen (P-28)', () => {
     ]);
   });
 
+  it('adds a saved person to those who always get through, found by name', async () => {
+    await show();
+    await fireEvent.press(await screen.findByTestId('people-add'));
+    expect(await screen.findByText('Anil Deshmukh')).toBeTruthy();
+    // People who already get through are not offered again.
+    expect(screen.queryByTestId('add-p1')).toBeNull();
+
+    await fireEvent.changeText(screen.getByTestId('people-add-search'), 'meer');
+    expect(screen.queryByText('Anil Deshmukh')).toBeNull();
+    await fireEvent.press(screen.getByTestId('add-p11'));
+
+    expect(
+      await screen.findByText(strings.people.added('Dr. Meera Rao')),
+    ).toBeTruthy();
+    expect(await screen.findByTestId('person-p11')).toBeTruthy();
+  });
+
   it('says where to allow contacts when the system refuses', async () => {
     const contacts = jest.requireMock('expo-contacts') as {
       requestPermissionsAsync: jest.Mock;

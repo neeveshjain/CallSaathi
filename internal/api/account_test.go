@@ -545,3 +545,28 @@ func TestImportingContactsNamesPastAndFutureCalls(t *testing.T) {
 	}
 	h.must(http.StatusBadRequest, http.MethodPost, "/v1/people/import", map[string]any{"contacts": []any{}})
 }
+
+func TestAnySavedPersonCanBeMadeToAlwaysGetThrough(t *testing.T) {
+	h := newHarness(t)
+	h.must(http.StatusOK, http.MethodPost, "/v1/people/import", map[string]any{"contacts": []map[string]any{
+		{"name": "zoya Khan", "numbers": []string{"+919000012345"}},
+	}})
+	all := h.list("/v1/people/all")
+	if len(all) != 5 || all[0]["name"] != "Amma" || all[len(all)-1]["name"] != "zoya Khan" {
+		t.Fatalf("everyone, by name = %v", all)
+	}
+	zoya := all[len(all)-1]
+	if zoya["priority"] == true || all[0]["priority"] != true {
+		t.Fatalf("priority flags: %v", all)
+	}
+	before := len(h.get("/v1/people")["priority"].([]any))
+	h.must(http.StatusNoContent, http.MethodPatch, "/v1/people/"+zoya["id"].(string), map[string]any{"priority": true})
+	if got := len(h.get("/v1/people")["priority"].([]any)); got != before+1 {
+		t.Errorf("priority people = %d, want %d", got, before+1)
+	}
+	// Her calls now ring in every mode.
+	_, start := h.do("agent", http.MethodPost, "/internal/calls", map[string]any{"from": "+919000012345"})
+	if caller, _ := start["caller"].(map[string]any); caller["priority"] != true {
+		t.Errorf("a call from her: %v", start)
+	}
+}

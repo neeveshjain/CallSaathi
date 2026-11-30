@@ -12,6 +12,7 @@ import {
   Outcome,
   ImportResult,
   PeopleData,
+  Person,
   PutThrough,
   Reminder,
   Rule,
@@ -369,6 +370,7 @@ export function createRestClient({
       Promise.reject(new Error('a deleted rule cannot be restored')),
 
     getPeople: () => request<PeopleData>('GET', '/v1/people'),
+    getAllPeople: () => request<Person[]>('GET', '/v1/people/all'),
     removePriority: personId =>
       request<void>('PATCH', `/v1/people/${id(personId)}`, {priority: false}),
     restorePriority: personId =>

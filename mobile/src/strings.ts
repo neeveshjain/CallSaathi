@@ -229,6 +229,15 @@ export const strings = {
       none: 'Contacts not shared — everyone is treated as unknown',
     },
     change: 'change',
+    add: 'Add someone',
+    addTitle: 'Who should always get through?',
+    addBody:
+      'Their calls ring in every mode, even Do Not Disturb. Choose the people you would want in an emergency.',
+    addSearch: 'Search your contacts',
+    addNone: 'No one else is saved yet. Import your contacts first.',
+    addNoMatch: 'No one by that name.',
+    addMore: (n: number) => `${n} more. Type a name to find them.`,
+    added: (name: string) => `${name} will always get through`,
     importTitle: 'Import contacts from this phone',
     importBody:
       'So calls show the caller’s name. Only names and numbers are sent.',

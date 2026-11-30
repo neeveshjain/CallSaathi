@@ -25,6 +25,7 @@ import {
   Digest,
   HomeData,
   Outcome,
+  Person,
   PutThrough,
   Rule,
   RuleReceipt,
@@ -304,6 +305,12 @@ export function createMockClient(
   let rules = empty ? [] : demoRules();
   const removedRules = new Map<string, Rule>();
   const people = demoPeople();
+  // Saved people who do not always get through.
+  let others: Person[] = [
+    {id: 'p10', name: 'Anil Deshmukh', numberCount: 1, group: 'friends'},
+    {id: 'p11', name: 'Dr. Meera Rao', numberCount: 2},
+    {id: 'p12', name: 'Sunita Verma', numberCount: 1, group: 'work'},
+  ];
   if (empty) {
     people.priority = [];
     people.groups = [];
@@ -474,6 +481,14 @@ export function createMockClient(
       await wait();
       return {...people, priority: [...people.priority]};
     },
+    async getAllPeople() {
+      await wait();
+      return [
+        ...people.priority.map(p => ({...p, priority: true})),
+        ...others,
+        ...[...removedPeople.values()],
+      ].sort((a, b) => a.name.localeCompare(b.name));
+    },
     async removePriority(personId) {
       const person = people.priority.find(p => p.id === personId);
       if (person) {
@@ -482,6 +497,12 @@ export function createMockClient(
       }
     },
     async restorePriority(personId) {
+      const other = others.find(p => p.id === personId);
+      if (other) {
+        others = others.filter(p => p.id !== personId);
+        people.priority = [...people.priority, other];
+        return;
+      }
       const person = removedPeople.get(personId);
       if (person) {
         removedPeople.delete(personId);

@@ -366,6 +366,8 @@ export type Person = {
   group?: GroupKey;
   /** Asked not to be called by the agent (RTY-10). */
   optedOut?: boolean;
+  /** Always gets through. Set only in the list of everyone. */
+  priority?: boolean;
 };
 
 /** How much of the phone book the user chose to share (US-ONB-5). */
@@ -458,6 +460,8 @@ export interface ApiClient {
   restoreRule(ruleId: string): Promise<void>;
 
   getPeople(): Promise<PeopleData>;
+  /** Every saved person, by name, for choosing who always gets through. */
+  getAllPeople(): Promise<Person[]>;
   removePriority(personId: string): Promise<void>;
   restorePriority(personId: string): Promise<void>;
   setPersonGroup(personId: string, group: GroupKey): Promise<void>;

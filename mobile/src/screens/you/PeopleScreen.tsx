@@ -5,6 +5,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  TextInput,
   View,
 } from 'react-native';
 import {useApi} from '../../api/ApiProvider';
@@ -21,6 +22,9 @@ import {readPhoneContacts} from '../../lib/phoneContacts';
 import {useLoad} from '../../lib/useLoad';
 import {strings} from '../../strings';
 import {useTheme} from '../../theme/ThemeProvider';
+
+/** How many people the "Add someone" sheet lists before asking for a name. */
+const MAX_SHOWN = 30;
 
 const allGroups: GroupKey[] = [
   'family',
@@ -50,6 +54,10 @@ export function PeopleScreen({onBack, onOpenBlocked, refreshToken = 0}: Props) {
   const [menuFor, setMenuFor] = useState<Person | null>(null);
   const [groupFor, setGroupFor] = useState<Person | null>(null);
   const [importing, setImporting] = useState(false);
+  // The "Add someone" sheet: everyone saved who does not yet always get
+  // through, or null while the sheet is closed.
+  const [candidates, setCandidates] = useState<Person[] | null>(null);
+  const [search, setSearch] = useState('');
 
   const root = [styles.root, {backgroundColor: colors.paper}];
   const pad = {paddingHorizontal: metrics.screenPadding};
@@ -122,6 +130,29 @@ export function PeopleScreen({onBack, onOpenBlocked, refreshToken = 0}: Props) {
       })
       .catch(failed);
   };
+
+  const openAdd = () => {
+    setSearch('');
+    api
+      .getAllPeople()
+      .then(all => setCandidates(all.filter(p => !p.priority)))
+      .catch(failed);
+  };
+  const add = (person: Person) => {
+    setCandidates(null);
+    api
+      .restorePriority(person.id)
+      .then(() => {
+        refresh();
+        notify({text: strings.people.added(person.name)});
+      })
+      .catch(failed);
+  };
+  const wanted = search.trim().toLowerCase();
+  const matches = (candidates ?? []).filter(p =>
+    p.name.toLowerCase().includes(wanted),
+  );
+  const shown = matches.slice(0, MAX_SHOWN);
 
   // Reads the phone's address book (the system asks first) and saves the
   // names and numbers, so a caller who is in it is shown by name.
@@ -244,6 +275,21 @@ export function PeopleScreen({onBack, onOpenBlocked, refreshToken = 0}: Props) {
             })}
           </View>
         )}
+
+        <Pressable
+          testID="people-add"
+          accessibilityRole="button"
+          onPress={openAdd}
+          style={[styles.row, styles.addRow]}>
+          <Icon name="plus" size={20} color="accent" />
+          <Text
+            variant="bodyLarge"
+            weight="500"
+            color="accent"
+            style={styles.addText}>
+            {strings.people.add}
+          </Text>
+        </Pressable>
 
         {data.groups.length > 0 ? (
           <View style={styles.section}>
@@ -371,6 +417,69 @@ export function PeopleScreen({onBack, onOpenBlocked, refreshToken = 0}: Props) {
           : null}
       </Sheet>
       <Sheet
+        visible={candidates !== null}
+        onClose={() => setCandidates(null)}
+        testID="people-add-sheet">
+        <Text variant="headline">{strings.people.addTitle}</Text>
+        <Text variant="body" color="inkMuted" style={styles.addBody}>
+          {strings.people.addBody}
+        </Text>
+        {candidates && candidates.length === 0 ? (
+          <Text testID="people-add-none" variant="bodyLarge" color="inkMuted">
+            {strings.people.addNone}
+          </Text>
+        ) : (
+          <>
+            <TextInput
+              testID="people-add-search"
+              accessibilityLabel={strings.people.addSearch}
+              placeholder={strings.people.addSearch}
+              placeholderTextColor={colors.inkFaint}
+              value={search}
+              onChangeText={setSearch}
+              autoCapitalize="words"
+              autoCorrect={false}
+              style={[
+                styles.search,
+                {
+                  color: colors.ink,
+                  borderColor: colors.hairline,
+                  borderRadius: metrics.radiusControl,
+                  backgroundColor: colors.surfaceSunken,
+                },
+              ]}
+            />
+            {shown.map(person => (
+              <Pressable
+                key={person.id}
+                testID={`add-${person.id}`}
+                accessibilityRole="button"
+                onPress={() => add(person)}
+                style={[styles.row, styles.menuRow]}>
+                <Text variant="bodyLarge" style={styles.flex}>
+                  {person.name}
+                </Text>
+                {person.relationship ? (
+                  <Text variant="caption" color="inkMuted">
+                    {person.relationship}
+                  </Text>
+                ) : null}
+              </Pressable>
+            ))}
+            {matches.length === 0 ? (
+              <Text variant="body" color="inkMuted" style={styles.addBody}>
+                {strings.people.addNoMatch}
+              </Text>
+            ) : null}
+            {matches.length > shown.length ? (
+              <Text variant="caption" color="inkMuted" style={styles.addBody}>
+                {strings.people.addMore(matches.length - shown.length)}
+              </Text>
+            ) : null}
+          </>
+        )}
+      </Sheet>
+      <Sheet
         visible={!!groupFor}
         onClose={() => setGroupFor(null)}
         testID="group-picker">
@@ -437,6 +546,16 @@ const styles = StyleSheet.create({
   },
   blockedRow: {minHeight: 56},
   importRow: {minHeight: 72, paddingVertical: 12},
+  addRow: {minHeight: 48, marginTop: 4},
+  addText: {marginLeft: 8},
+  addBody: {marginTop: 4, marginBottom: 12},
+  search: {
+    minHeight: 48,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    marginBottom: 4,
+    fontSize: 16,
+  },
   scope: {
     minHeight: 56,
     flexDirection: 'row',

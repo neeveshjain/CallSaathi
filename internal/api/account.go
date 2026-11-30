@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -24,6 +25,8 @@ type personJSON struct {
 	Relationship string `json:"relationship,omitempty"`
 	NumberCount  int    `json:"numberCount"`
 	Group        string `json:"group,omitempty"`
+	// Priority is sent only in the list of everyone (allPeople).
+	Priority bool `json:"priority,omitempty"`
 }
 
 type groupJSON struct {
@@ -86,6 +89,31 @@ func (a *API) people(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"scope": scope, "priority": priority, "groups": groups, "blockedCount": len(blocks),
 	})
+}
+
+// allPeople lists every saved person by name, for choosing who should
+// always get through.
+func (a *API) allPeople(w http.ResponseWriter, r *http.Request) {
+	contacts, err := a.Store.Contacts(r.Context())
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	out := make([]personJSON, 0, len(contacts))
+	for _, c := range contacts {
+		group := ""
+		if len(c.Groups) > 0 && validGroup(c.Groups[0]) {
+			group = c.Groups[0]
+		}
+		out = append(out, personJSON{
+			ID: c.ID, Name: c.Name, Relationship: c.Relation, NumberCount: len(c.Numbers),
+			Group: group, Priority: c.Priority,
+		})
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
+	})
+	httpx.JSON(w, http.StatusOK, out)
 }
 
 // contactsImportedKey marks, in the user's stored settings, that the

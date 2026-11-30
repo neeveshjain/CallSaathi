@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -429,6 +430,9 @@ type digestCallJSON struct {
 	Text string `json:"text"`
 	// Tone is "scam", "declined" or "" for an ordinary call.
 	Tone string `json:"tone,omitempty"`
+	// named: Who is a person's or business's name, not a number.
+	// silent: the caller left nothing.
+	named, silent bool
 }
 
 // digestCalls says one thing about each call, from what is stored and
@@ -439,14 +443,14 @@ func (a *API) digestCalls(ctx context.Context, calls []store.Call) []digestCallJ
 		entry := digestCallJSON{ID: c.ID, At: iso(c.StartedAt), Who: "Unknown caller"}
 		switch {
 		case c.ContactName != "":
-			entry.Who = c.ContactName
+			entry.Who, entry.named = c.ContactName, true
 		case c.CallerNumber != "":
 			entry.Who = mask(c.CallerNumber)
 		}
 		// An unsaved caller who gave their name is shown by it.
 		if c.ContactName == "" {
 			if d, err := a.Store.Call(ctx, c.ID); err == nil && d.Message != nil && d.Message.Caller != "" {
-				entry.Who = d.Message.Caller
+				entry.Who, entry.named = d.Message.Caller, true
 			}
 		}
 		switch {
@@ -463,7 +467,7 @@ func (a *API) digestCalls(ctx context.Context, calls []store.Call) []digestCallJ
 		case c.Gist != "":
 			entry.Text = sentence(c.Gist)
 		default:
-			entry.Text = "Left no message."
+			entry.Text, entry.silent = "Left no message.", true
 		}
 		out = append(out, entry)
 	}
@@ -536,6 +540,87 @@ func Digest(calls []store.Call) []string {
 	return lines
 }
 
+// spokenOverviewFrom is the number of calls from which the spoken digest
+// stops reading each call out and gives an overview instead.
+const spokenOverviewFrom = 3
+
+// spokenMessages is how many messages the spoken digest says in full
+// before it counts the rest, to keep it under 30 seconds (SUM-2).
+const spokenMessages = 4
+
+// SpokenDigest is what the digest says aloud. With one or two calls it
+// reads them out. With more it gives one overview: how many calls, who
+// wanted what, and counts of the calls that were stopped, declined or
+// left nothing. It states only what is stored (SUM-10).
+func SpokenDigest(lines []string, calls []digestCallJSON) string {
+	if len(calls) < spokenOverviewFrom {
+		return strings.Join(lines, " ")
+	}
+	var messages []string
+	scams, declined, silent, more := 0, 0, 0, 0
+	// Newest first, the order they are listed on the screen.
+	for _, c := range calls {
+		switch {
+		case c.Tone == "scam":
+			scams++
+		case c.Tone == "declined":
+			declined++
+		case c.silent:
+			silent++
+		case len(messages) == spokenMessages:
+			more++
+		case c.named:
+			messages = append(messages, firstName(c.Who)+": "+c.Text)
+		default:
+			messages = append(messages, c.Text)
+		}
+	}
+	out := []string{fmt.Sprintf("You had %d calls today.", len(calls))}
+	if scams > 0 {
+		out = append(out, counted(scams, "scam call was stopped", "scam calls were stopped"))
+	}
+	out = append(out, messages...)
+	if more > 0 {
+		out = append(out, counted(more, "more caller left a message", "more callers left messages"))
+	}
+	if silent > 0 {
+		out = append(out, counted(silent, "caller left no message", "callers left no message"))
+	}
+	if declined > 0 {
+		out = append(out, counted(declined, "call was declined", "calls were declined"))
+	}
+	return strings.Join(out, " ")
+}
+
+// number says small counts as words, as speech does.
+func number(n int) string {
+	words := []string{"no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"}
+	if n >= 0 && n < len(words) {
+		return words[n]
+	}
+	return strconv.Itoa(n)
+}
+
+func counted(n int, one, many string) string {
+	if n == 1 {
+		return "One " + one + "."
+	}
+	return upperFirst(number(n)) + " " + many + "."
+}
+
+func upperFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// spokenSeconds estimates how long text takes to say, for the player to
+// show before the audio has loaded.
+func spokenSeconds(text string) int {
+	return (len(strings.Fields(text))*2 + 4) / 5
+}
+
 // callsToday lists the calls handled since midnight, newest first.
 func (a *API) callsToday(ctx context.Context) ([]store.Call, error) {
 	calls, err := a.Store.Calls(ctx, 200)
@@ -553,12 +638,13 @@ func (a *API) callsToday(ctx context.Context) ([]store.Call, error) {
 	return today, nil
 }
 
-func (a *API) todaysDigest(ctx context.Context) ([]string, error) {
+// todaysSpokenDigest is what the digest says aloud, or "" on a day with no calls.
+func (a *API) todaysSpokenDigest(ctx context.Context) (string, error) {
 	today, err := a.callsToday(ctx)
-	if err != nil {
-		return nil, err
+	if err != nil || len(today) == 0 {
+		return "", err
 	}
-	return Digest(today), nil
+	return SpokenDigest(Digest(today), a.digestCalls(ctx, today)), nil
 }
 
 func (a *API) home(w http.ResponseWriter, r *http.Request) {
@@ -577,9 +663,10 @@ func (a *API) home(w http.ResponseWriter, r *http.Request) {
 	if lines := Digest(today); len(lines) > 0 {
 		out.Digests = append(out.Digests, digestJSON{
 			// The id changes when a new call arrives, so the app shows it as unplayed.
-			ID: "today-" + today[0].ID, At: iso(today[0].StartedAt), Lines: lines, DurationSec: 3 * len(lines),
+			ID: "today-" + today[0].ID, At: iso(today[0].StartedAt), Lines: lines,
 			Calls: a.digestCalls(ctx, today),
 		})
+		out.Digests[0].DurationSec = spokenSeconds(SpokenDigest(lines, out.Digests[0].Calls))
 		if a.Speaker != nil {
 			// The address changes with the digest, so an old one is never replayed.
 			out.Digests[0].Audio = "/v1/digest/audio?d=" + today[0].ID

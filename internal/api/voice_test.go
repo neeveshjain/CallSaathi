@@ -511,3 +511,51 @@ func TestTheDigestListsEachCallWithItsTime(t *testing.T) {
 		}
 	}
 }
+
+func TestAFullDigestIsSpokenAsOneOverview(t *testing.T) {
+	h, f := withAI(t)
+	h.handle("+919876543210", nil, map[string]any{"category": "family_friends", "gist": "The match is at six"})
+	h.api.Now = func() time.Time { return now.Add(10 * time.Minute) }
+	h.handle("+919000000050", nil, map[string]any{"category": "work", "gist": "About the invoice", "message": "Call me", "caller_name": "Sunita"})
+	h.api.Now = func() time.Time { return now.Add(20 * time.Minute) }
+	h.handle("+919000000051", nil, map[string]any{"category": "sales", "gist": "A loan offer"})
+	h.api.Now = func() time.Time { return now.Add(30 * time.Minute) }
+	h.handle("+919000000052", nil, map[string]any{"category": "institution", "scam": "likely", "gist": "x", "claimed": "To be the police"})
+	h.api.Now = func() time.Time { return now.Add(40 * time.Minute) }
+	h.handle("", nil, map[string]any{})
+
+	if rec, _ := h.do("app", http.MethodGet, "/v1/digest/audio", nil); rec.Code != http.StatusOK {
+		t.Fatalf("digest audio = %d", rec.Code)
+	}
+	want := "woman: You had 5 calls today. One scam call was stopped. Sunita: About the invoice. " +
+		"Rahul: The match is at six. One caller left no message. One call was declined."
+	if got := f.spoken[len(f.spoken)-1]; got != want {
+		t.Errorf("\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestSpokenDigestWording(t *testing.T) {
+	msg := func(who, text string) digestCallJSON {
+		return digestCallJSON{Who: who, Text: text, named: !strings.HasPrefix(who, "+")}
+	}
+	for _, tc := range []struct {
+		calls []digestCallJSON
+		want  string
+	}{
+		{[]digestCallJSON{msg("Amma", "Call her back about lunch."), msg("+91 90••• 0001", "A parcel comes tomorrow."), {Tone: "scam"}, {Tone: "scam"}},
+			"You had 4 calls today. Two scam calls were stopped. Amma: Call her back about lunch. A parcel comes tomorrow."},
+		{[]digestCallJSON{msg("Priya Sharma", "Needs the quote."), {Tone: "declined"}, {Tone: "declined"}},
+			"You had 3 calls today. Priya: Needs the quote. Two calls were declined."},
+		// Only the newest four messages are said in full.
+		{[]digestCallJSON{msg("A", "1."), msg("B", "2."), msg("C", "3."), msg("D", "4."), msg("E", "5."), msg("F", "6.")},
+			"You had 6 calls today. A: 1. B: 2. C: 3. D: 4. Two more callers left messages."},
+	} {
+		if got := SpokenDigest(nil, tc.calls); got != tc.want {
+			t.Errorf("\n got %q\nwant %q", got, tc.want)
+		}
+	}
+	// One or two calls are short enough to read out as they are.
+	if got := SpokenDigest([]string{"One call.", "Rahul: The match is at six."}, []digestCallJSON{msg("Rahul Mehta", "x")}); got != "One call. Rahul: The match is at six." {
+		t.Errorf("a short digest = %q", got)
+	}
+}

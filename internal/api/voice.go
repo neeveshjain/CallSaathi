@@ -246,18 +246,17 @@ func (c *speechCache) get(key string, make func() ([]byte, string, error)) (*spe
 	return clip, nil
 }
 
-// digestAudio speaks today's digest. It says only the stored lines (SUM-10).
+// digestAudio speaks today's digest. It says only what is stored (SUM-10).
 func (a *API) digestAudio(w http.ResponseWriter, r *http.Request) {
-	lines, err := a.todaysDigest(r.Context())
+	text, err := a.todaysSpokenDigest(r.Context())
 	if err != nil {
 		a.fail(w, r, err)
 		return
 	}
-	if len(lines) == 0 {
+	if text == "" {
 		httpx.Error(w, http.StatusNotFound, "not_found")
 		return
 	}
-	text := strings.Join(lines, " ")
 	if len(text) > 4*maxSpeech {
 		text = text[:4*maxSpeech]
 	}

@@ -516,10 +516,14 @@ describe('OnboardingFlow, end to end', () => {
     await fireEvent.press(screen.getByTestId('step-skip'));
     expect(await screen.findByTestId('step-test-calling')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('step-skip'));
-    expect(await screen.findByTestId('step-teach')).toBeTruthy();
+    // The scripted voice session moves on by itself, so the rules step may
+    // already be at its read-back or a choice: any of its frames will do.
+    expect(await screen.findByTestId(/^step-teach/)).toBeTruthy();
     await fireEvent.press(screen.getByTestId('step-skip'));
-    await fireEvent.press(await screen.findByTestId('step-skip')); // name
-    await fireEvent.press(await screen.findByTestId('step-skip')); // demo call
+    expect(await screen.findByTestId(/^step-name/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('step-skip'));
+    expect(await screen.findByTestId('step-demo')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('step-skip'));
     expect(await screen.findByText('You’re set up')).toBeTruthy();
     expect(screen.queryByTestId('step-skip')).toBeNull();
   });
